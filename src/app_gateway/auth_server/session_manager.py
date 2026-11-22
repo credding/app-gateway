@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app_gateway.common.clock import to_timestamp
 from app_gateway.common.tokens import hash_token
-from app_gateway.db import policy_db
+from app_gateway.db import session_db
 from app_gateway.db import session_model as model
 from app_gateway.oauth import GrantType
 from app_gateway.session import schema
@@ -70,7 +70,7 @@ def _invalidate_session_grant(sess: Session, token_hash: bytes, time: datetime) 
     return result.one_or_none() == token_hash
 
 
-@policy_db.read
+@session_db.read
 def restore_session_grant(
     sess: Session, token: str, grant_type: GrantType
 ) -> RestoreSessionGrantResult | None:
@@ -84,7 +84,7 @@ def restore_session_grant(
     )
 
 
-@policy_db.write
+@session_db.write
 def redeem_session_grant(
     sess: Session, token: str, grant_type: GrantType, time: datetime
 ) -> RedeemSessionGrantResult | None:
@@ -98,7 +98,7 @@ def redeem_session_grant(
     return RedeemSessionGrantResult(session_grant, session, not invalidated)
 
 
-@policy_db.write
+@session_db.write
 def initialize_session(
     sess: Session,
     idp_session: schema.IdpSession,
@@ -110,13 +110,13 @@ def initialize_session(
     sess.add(model.SessionGrant.from_schema(session_grant))
 
 
-@policy_db.read
+@session_db.read
 def lookup_session(sess: Session, session_id: str) -> schema.Session | None:
     session = sess.get(model.Session, session_id)
     return None if session is None else session.to_schema()
 
 
-@policy_db.write
+@session_db.write
 def revoke_session(sess: Session, session_id: str, time: datetime) -> bool:
     result = sess.scalars(
         update(model.Session)
@@ -130,7 +130,7 @@ def revoke_session(sess: Session, session_id: str, time: datetime) -> bool:
     return result.one_or_none() == session_id
 
 
-@policy_db.write
+@session_db.write
 def save_issued_tokens(
     sess: Session,
     access_token_log: schema.AccessTokenLog,
@@ -140,26 +140,26 @@ def save_issued_tokens(
     sess.add(model.SessionGrant.from_schema(refresh_grant))
 
 
-@policy_db.write
+@session_db.write
 def save_access_token_log(
     sess: Session, access_token_log: schema.AccessTokenLog
 ) -> None:
     sess.add(model.AccessTokenLog.from_schema(access_token_log))
 
 
-@policy_db.write
+@session_db.write
 def save_idp_session(sess: Session, idp_session: schema.IdpSession) -> None:
     sess.merge(model.IdpSession.from_schema(idp_session))
 
 
-@policy_db.write
+@session_db.write
 def save_idp_authorization_state(
     sess: Session, state: schema.AnyIdpAuthorizationState
 ) -> None:
     sess.add(model.IdpAuthorizationState.from_schema(state))
 
 
-@policy_db.write
+@session_db.write
 def invalidate_idp_authorization_state(
     sess: Session, state_token: str, idp_slug: str
 ) -> schema.AnyIdpAuthorizationState | None:
@@ -177,14 +177,14 @@ def invalidate_idp_authorization_state(
     return state.to_schema()
 
 
-@policy_db.write
+@session_db.write
 def save_device_authorization(
     sess: Session, device_auth: schema.DeviceAuthorization
 ) -> None:
     sess.add(model.DeviceAuthorization.from_schema(device_auth))
 
 
-@policy_db.read
+@session_db.read
 def lookup_device_authorization(
     sess: Session, device_code: str
 ) -> schema.DeviceAuthorization | None:
@@ -194,7 +194,7 @@ def lookup_device_authorization(
     return result.to_schema()
 
 
-@policy_db.read
+@session_db.read
 def lookup_pending_device_authorization(
     sess: Session, user_code: str
 ) -> schema.DeviceAuthorization | None:
@@ -230,7 +230,7 @@ def _resolve_device_authorization(
     return result.one_or_none() == device_code_hash
 
 
-@policy_db.write
+@session_db.write
 def approve_device_authorization(
     sess: Session,
     idp_session: schema.IdpSession,
@@ -250,7 +250,7 @@ def approve_device_authorization(
     return True
 
 
-@policy_db.write
+@session_db.write
 def deny_device_authorization(
     sess: Session,
     device_code_hash: bytes,
