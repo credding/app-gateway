@@ -27,7 +27,7 @@ from app_gateway.console_app.policy_schema import (
     ResourcePolicyFilter,
     ResourcePolicyUpdate,
 )
-from app_gateway.db import async_read, async_write
+from app_gateway.db import policy_db
 from app_gateway.db import policy_model as model
 from app_gateway.policy import (
     AccessRequestStatus,
@@ -305,7 +305,7 @@ def _decide(
     request.updated_at = timestamp
 
 
-@async_read
+@policy_db.read
 def list_resource_policies(
     sess: Session, filters: ResourcePolicyFilter
 ) -> list[ResourcePolicyView]:
@@ -342,7 +342,7 @@ def _get_owned_policy(
     return row.tuple()
 
 
-@async_write
+@policy_db.write
 def create_resource_policy(
     sess: Session, user_id: str, body: ResourcePolicyCreate
 ) -> ResourcePolicyView:
@@ -372,7 +372,7 @@ def create_resource_policy(
     return resource_policy_view(policy, resource.resource_id)
 
 
-@async_write
+@policy_db.write
 def update_resource_policy(
     sess: Session, user_id: str, policy_id: str, body: ResourcePolicyUpdate
 ) -> ResourcePolicyView:
@@ -382,7 +382,7 @@ def update_resource_policy(
     return resource_policy_view(policy, resource.resource_id)
 
 
-@async_write
+@policy_db.write
 def delete_resource_policy(sess: Session, user_id: str, policy_id: str) -> None:
     policy, _ = _get_owned_policy(sess, user_id, policy_id)
     sess.execute(
@@ -392,7 +392,7 @@ def delete_resource_policy(sess: Session, user_id: str, policy_id: str) -> None:
     )
 
 
-@async_write
+@policy_db.write
 def create_access_request(
     sess: Session, user_id: str, body: AccessRequestCreate
 ) -> AccessRequestView:
@@ -453,7 +453,7 @@ def create_access_request(
     return access_request_view(request)
 
 
-@async_read
+@policy_db.read
 def list_access_requests(
     sess: Session, user_id: str, filters: ListFilter
 ) -> list[AccessRequestView]:
@@ -475,7 +475,7 @@ def list_access_requests(
     return [access_request_view(request) for request in requests]
 
 
-@async_read
+@policy_db.read
 def get_access_request(
     sess: Session, user_id: str, request_id: str
 ) -> AccessRequestView:
@@ -486,7 +486,7 @@ def get_access_request(
     return access_request_view(request)
 
 
-@async_write
+@policy_db.write
 def cancel_access_request(
     sess: Session, user_id: str, request_id: str
 ) -> AccessRequestView:
@@ -511,7 +511,7 @@ def _get_incoming_request(
     return request
 
 
-@async_write
+@policy_db.write
 def approve_access_request(
     sess: Session, user_id: str, request_id: str
 ) -> AccessRequestView:
@@ -527,7 +527,7 @@ def approve_access_request(
     return access_request_view(request)
 
 
-@async_write
+@policy_db.write
 def deny_access_request(
     sess: Session, user_id: str, request_id: str
 ) -> AccessRequestView:
@@ -541,7 +541,7 @@ def deny_access_request(
     return access_request_view(request)
 
 
-@async_write
+@policy_db.write
 def create_access_grant(
     sess: Session, user_id: str, body: AccessGrantCreate
 ) -> AccessGrantView:
@@ -586,7 +586,7 @@ def create_access_grant(
     return access_grant_view(grant)
 
 
-@async_read
+@policy_db.read
 def list_access_grants(
     sess: Session, user_id: str, filters: AccessGrantFilter
 ) -> list[AccessGrantView]:
@@ -620,7 +620,7 @@ def _owns_grant_side(sess: Session, user_id: str, grant: model.AppAccessGrant) -
     return grant.app_key in owned or grant.resource.app_key in owned
 
 
-@async_read
+@policy_db.read
 def get_access_grant(sess: Session, user_id: str, grant_id: str) -> AccessGrantView:
     grant = _get_grant(sess, grant_id)
     if not grant.any_app and not _owns_grant_side(sess, user_id, grant):
@@ -628,7 +628,7 @@ def get_access_grant(sess: Session, user_id: str, grant_id: str) -> AccessGrantV
     return access_grant_view(grant)
 
 
-@async_write
+@policy_db.write
 def delete_access_grant(sess: Session, user_id: str, grant_id: str) -> None:
     grant = _get_grant(sess, grant_id)
     # Open grants have no app side, so only the resource owner passes.

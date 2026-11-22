@@ -4,15 +4,18 @@ from typing import Self, assert_never
 from pydantic import TypeAdapter
 from sqlalchemy import FetchedValue, Index
 from sqlalchemy.dialects.sqlite import BLOB, INTEGER, TEXT
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app_gateway.common.clock import to_seconds, to_timestamp
-from app_gateway.db.policy_model import Base
 from app_gateway.session import schema
 
 _REQUEST_STATE_ADAPTER: TypeAdapter[
     schema.AuthorizationState | schema.DeviceAuthorizationState
 ] = TypeAdapter(schema.AuthorizationState | schema.DeviceAuthorizationState)
+
+
+class Base(DeclarativeBase):
+    pass
 
 
 class Session(Base):

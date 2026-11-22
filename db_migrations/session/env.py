@@ -1,11 +1,10 @@
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from app_gateway.db import POLICY_DATABASE
-from app_gateway.db import session_model as _session_model  # noqa: F401 (registers tables)
-from app_gateway.db.policy_model import Base
+from app_gateway.db import SESSION_DATABASE
+from app_gateway.db.session_model import Base
 
-DATABASE_URL = f"sqlite:///{POLICY_DATABASE}"
+DATABASE_URL = f"sqlite:///{SESSION_DATABASE}"
 
 
 def run_migrations_offline() -> None:

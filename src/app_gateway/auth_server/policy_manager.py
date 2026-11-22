@@ -6,7 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, contains_eager
 
 from app_gateway.common.clock import to_timestamp
-from app_gateway.db import async_read, async_write
+from app_gateway.db import policy_db
 from app_gateway.db import policy_model as model
 from app_gateway.policy import schema
 
@@ -27,7 +27,7 @@ class UserIdentity(NamedTuple):
     idp: schema.IdentityProvider
 
 
-@async_read
+@policy_db.read
 def lookup_client(
     sess: Session,
     client_id: str,
@@ -46,7 +46,7 @@ def lookup_client(
     return client.to_schema()
 
 
-@async_read
+@policy_db.read
 def lookup_client_app_idp(
     sess: Session, client_id: str, idp_issuer: str
 ) -> AppIdpIdentityProvider | None:
@@ -75,7 +75,7 @@ def lookup_client_app_idp(
     )
 
 
-@async_read
+@policy_db.read
 def lookup_client_app_idps(
     sess: Session,
     client_id: str,
@@ -113,7 +113,7 @@ def lookup_client_app_idps(
     )
 
 
-@async_read
+@policy_db.read
 def lookup_app_access_grant(
     sess: Session,
     client_id: str,
@@ -152,7 +152,7 @@ def lookup_app_access_grant(
     return access_grant.to_schema()
 
 
-@async_read
+@policy_db.read
 def lookup_resource(sess: Session, resource_uri: str) -> schema.Resource | None:
     result = sess.scalars(
         select(model.Resource)
@@ -168,7 +168,7 @@ def lookup_resource(sess: Session, resource_uri: str) -> schema.Resource | None:
     return resource.to_schema()
 
 
-@async_read
+@policy_db.read
 def lookup_user(
     sess: Session,
     idp_issuer: str,
@@ -191,7 +191,7 @@ def lookup_user(
     return user.to_schema()
 
 
-@async_read
+@policy_db.read
 def lookup_user_identity(
     sess: Session,
     idp_issuer: str,
@@ -227,7 +227,7 @@ def name_claim(claims: dict[str, Any]) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
-@async_write
+@policy_db.write
 def register_user(
     sess: Session,
     idp_issuer: str,
@@ -266,7 +266,7 @@ def register_user(
     return user.to_schema()
 
 
-@async_write
+@policy_db.write
 def update_user_claims(
     sess: Session,
     user: schema.User,

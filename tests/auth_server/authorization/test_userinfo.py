@@ -24,7 +24,6 @@ from tests.auth_server.constants import (
     IDP_SUBJECT,
     ISSUER,
     KEY_ROTATION_SCHEDULE,
-    RESOURCE,
     SCOPE,
     SESSION_ID,
     TIME,

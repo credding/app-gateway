@@ -1,5 +1,6 @@
 from collections.abc import Callable, Coroutine
 from functools import wraps
+from pathlib import Path
 from sqlite3 import LEGACY_TRANSACTION_CONTROL
 from typing import Any, Concatenate
 
@@ -13,36 +14,13 @@ from sqlalchemy.pool import ConnectionPoolEntry
 from app_gateway.settings import DATA_DIR
 
 POLICY_DATABASE = DATA_DIR / "policy.db"
+SESSION_DATABASE = DATA_DIR / "session.db"
 
 
 _READ_TOKENS = 10
 _WRITE_TOKENS = 1
 
 
-_read_engine = create_engine(
-    f"sqlite:///file:{POLICY_DATABASE}?uri=true&mode=ro",
-    pool_size=_READ_TOKENS,
-    max_overflow=0,
-    connect_args={
-        "check_same_thread": False,
-        "autocommit": False,
-    },
-)
-
-
-_write_engine = create_engine(
-    f"sqlite:///file:{POLICY_DATABASE}?uri=true",
-    pool_size=_WRITE_TOKENS,
-    max_overflow=0,
-    connect_args={
-        "isolation_level": None,
-        "check_same_thread": False,
-        "autocommit": LEGACY_TRANSACTION_CONTROL,
-    },
-)
-
-
-@listens_for(_write_engine, "connect")
 def _do_connect_write(
     dbapi_connection: DBAPIConnection,
     connection_record: ConnectionPoolEntry,  # ruff: ignore[unused-function-argument]
@@ -51,17 +29,8 @@ def _do_connect_write(
     dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
 
-@listens_for(_write_engine, "begin")
 def _do_begin_write(conn: Connection) -> None:
     conn.exec_driver_sql("BEGIN IMMEDIATE")
-
-
-read_limiter = CapacityLimiter(_READ_TOKENS)
-write_limiter = CapacityLimiter(_WRITE_TOKENS)
-
-
-read_session = sessionmaker(_read_engine)
-write_session = sessionmaker(_write_engine)
 
 
 def _async_with_session[**P, R](
@@ -80,13 +49,49 @@ def _async_with_session[**P, R](
     return run_sync
 
 
-def async_read[**P, R](
-    fn: Callable[Concatenate[Session, P], R],
-) -> Callable[P, Coroutine[Any, Any, R]]:
-    return _async_with_session(read_limiter, read_session, fn)
+class Database:
+    def __init__(self, path: Path) -> None:
+        read_engine = create_engine(
+            f"sqlite:///file:{path}?uri=true&mode=ro",
+            pool_size=_READ_TOKENS,
+            max_overflow=0,
+            connect_args={
+                "check_same_thread": False,
+                "autocommit": False,
+            },
+        )
+
+        write_engine = create_engine(
+            f"sqlite:///file:{path}?uri=true",
+            pool_size=_WRITE_TOKENS,
+            max_overflow=0,
+            connect_args={
+                "isolation_level": None,
+                "check_same_thread": False,
+                "autocommit": LEGACY_TRANSACTION_CONTROL,
+            },
+        )
+        listens_for(write_engine, "connect")(_do_connect_write)
+        listens_for(write_engine, "begin")(_do_begin_write)
+
+        self.read_limiter = CapacityLimiter(_READ_TOKENS)
+        self.write_limiter = CapacityLimiter(_WRITE_TOKENS)
+
+        self.read_session = sessionmaker(read_engine)
+        self.write_session = sessionmaker(write_engine)
+
+    def read[**P, R](
+        self,
+        fn: Callable[Concatenate[Session, P], R],
+    ) -> Callable[P, Coroutine[Any, Any, R]]:
+        return _async_with_session(self.read_limiter, self.read_session, fn)
+
+    def write[**P, R](
+        self,
+        fn: Callable[Concatenate[Session, P], R],
+    ) -> Callable[P, Coroutine[Any, Any, R]]:
+        return _async_with_session(self.write_limiter, self.write_session, fn)
 
 
-def async_write[**P, R](
-    fn: Callable[Concatenate[Session, P], R],
-) -> Callable[P, Coroutine[Any, Any, R]]:
-    return _async_with_session(write_limiter, write_session, fn)
+policy_db = Database(POLICY_DATABASE)
+session_db = Database(SESSION_DATABASE)

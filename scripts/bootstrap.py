@@ -18,8 +18,7 @@ from sqlalchemy.orm import Session
 from app_gateway.common.clock import now, to_timestamp
 from app_gateway.common.tokens import generate_secret_key, hash_token
 from app_gateway.crypto.encrypt import generate_nonce
-from app_gateway.db import policy_model as model
-from app_gateway.db import write_session
+from app_gateway.db import policy_db, policy_model
 from app_gateway.oauth.tokens import (
     generate_client_secret,
     generate_confidential_client_id,
@@ -84,7 +83,13 @@ def main() -> None:
 
 
 def run_db_migrations() -> None:
-    command.upgrade(Config(toml_file="pyproject.toml"), "head")
+    for database in ("policy", "session"):
+        config = Config(
+            file_="alembic.ini",
+            ini_section=database,
+            toml_file="pyproject.toml",
+        )
+        command.upgrade(config, "head")
 
 
 def init_secrets() -> None:
@@ -128,7 +133,7 @@ def init_policy_db(
 ) -> None:
     timestamp = to_timestamp(time)
 
-    with write_session.begin() as sess:
+    with policy_db.write_session.begin() as sess:
         idp = _init_identity_provider(sess, config.identity_provider, timestamp)
         app = _init_app(sess, timestamp)
         _init_app_idp(
@@ -153,17 +158,17 @@ def _init_identity_provider(
     sess: Session,
     config: BootstrapIdentityProvider,
     timestamp: int,
-) -> model.IdentityProvider:
+) -> policy_model.IdentityProvider:
     idp = sess.scalars(
-        select(model.IdentityProvider).where(
-            model.IdentityProvider.issuer == config.issuer
+        select(policy_model.IdentityProvider).where(
+            policy_model.IdentityProvider.issuer == config.issuer
         )
     ).one_or_none()
 
     if idp is not None:
         return idp
 
-    idp = model.IdentityProvider(
+    idp = policy_model.IdentityProvider(
         idp_id=generate_idp_id(),
         issuer=config.issuer,
         slug=config.slug,
@@ -182,15 +187,15 @@ def _init_identity_provider(
 def _init_app(
     sess: Session,
     timestamp: int,
-) -> model.App:
+) -> policy_model.App:
     app = sess.scalars(
-        select(model.App).where(model.App.slug == "app-gateway")
+        select(policy_model.App).where(policy_model.App.slug == "app-gateway")
     ).one_or_none()
 
     if app is not None:
         return app
 
-    app = model.App(
+    app = policy_model.App(
         app_id=generate_app_id(),
         slug="app-gateway",
         name="App Gateway",
@@ -203,16 +208,16 @@ def _init_app(
 
 def _init_app_idp(
     sess: Session,
-    app: model.App,
-    idp: model.IdentityProvider,
+    app: policy_model.App,
+    idp: policy_model.IdentityProvider,
     creds: BootstrapIdpCredentials,
     encryption_key: bytes,
     timestamp: int,
 ) -> None:
     app_idp = sess.scalars(
-        select(model.AppIdentityProvider).where(
-            model.AppIdentityProvider.app_key == app.join_key,
-            model.AppIdentityProvider.idp_key == idp.join_key,
+        select(policy_model.AppIdentityProvider).where(
+            policy_model.AppIdentityProvider.app_key == app.join_key,
+            policy_model.AppIdentityProvider.idp_key == idp.join_key,
         )
     ).one_or_none()
 
@@ -220,7 +225,7 @@ def _init_app_idp(
         return
 
     sess.add(
-        model.AppIdentityProvider(
+        policy_model.AppIdentityProvider(
             app=app,
             idp=idp,
             client_id=creds.client_id,
@@ -239,21 +244,21 @@ def _init_app_idp(
 
 def _init_console_client(
     sess: Session,
-    app: model.App,
+    app: policy_model.App,
     client_id: str,
     client_secret: str,
     origin: str,
     timestamp: int,
 ) -> None:
     client = sess.scalars(
-        select(model.Client).where(model.Client.client_id == client_id)
+        select(policy_model.Client).where(policy_model.Client.client_id == client_id)
     ).one_or_none()
 
     if client is not None:
         return
 
     sess.add(
-        model.Client(
+        policy_model.Client(
             app=app,
             client_type=ClientType.CONFIDENTIAL.value,
             name="Console App",

@@ -16,7 +16,7 @@ from app_gateway.console_app.invite_schema import (
     OwnerInviteFilter,
     OwnerInviteView,
 )
-from app_gateway.db import async_read, async_write
+from app_gateway.db import policy_db
 from app_gateway.db import policy_model as model
 from app_gateway.policy import OwnerInviteStatus
 
@@ -129,7 +129,7 @@ def _decide(
     invite.updated_at = timestamp
 
 
-@async_write
+@policy_db.write
 def create_owner_invite(
     sess: Session, user_id: str, body: OwnerInviteCreate
 ) -> OwnerInviteView:
@@ -167,7 +167,7 @@ def create_owner_invite(
     return owner_invite_view(invite)
 
 
-@async_read
+@policy_db.read
 def list_owner_invites(
     sess: Session, user_id: str, filters: OwnerInviteFilter
 ) -> list[OwnerInviteView]:
@@ -189,13 +189,13 @@ def list_owner_invites(
     return [owner_invite_view(invite) for invite in invites]
 
 
-@async_read
+@policy_db.read
 def get_owner_invite(sess: Session, user_id: str, invite_id: str) -> OwnerInviteView:
     user = _get_user(sess, user_id)
     return owner_invite_view(_get_visible_invite(sess, user, invite_id))
 
 
-@async_write
+@policy_db.write
 def cancel_owner_invite(sess: Session, user_id: str, invite_id: str) -> OwnerInviteView:
     user = _get_user(sess, user_id)
     invite = _get_invite(sess, invite_id)
@@ -205,7 +205,7 @@ def cancel_owner_invite(sess: Session, user_id: str, invite_id: str) -> OwnerInv
     return owner_invite_view(invite)
 
 
-@async_write
+@policy_db.write
 def accept_owner_invite(sess: Session, user_id: str, invite_id: str) -> OwnerInviteView:
     user = _get_user(sess, user_id)
     invite = _get_incoming_invite(sess, user, invite_id)
@@ -223,7 +223,7 @@ def accept_owner_invite(sess: Session, user_id: str, invite_id: str) -> OwnerInv
     return owner_invite_view(invite)
 
 
-@async_write
+@policy_db.write
 def decline_owner_invite(
     sess: Session, user_id: str, invite_id: str
 ) -> OwnerInviteView:

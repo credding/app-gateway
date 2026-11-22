@@ -26,7 +26,7 @@ from app_gateway.console_app.app_schema import (
 )
 from app_gateway.console_app.slugs import generate_slug
 from app_gateway.crypto.encrypt import generate_nonce
-from app_gateway.db import async_read, async_write
+from app_gateway.db import policy_db
 from app_gateway.db import policy_model as model
 from app_gateway.oauth.tokens import (
     generate_client_secret,
@@ -236,7 +236,7 @@ def _check_slug_available(sess: Session, slug: str) -> None:
 _SLUG_ATTEMPTS = 5
 
 
-@async_read
+@policy_db.read
 def generate_app_slug(sess: Session) -> str:
     for digits in range(_SLUG_ATTEMPTS):
         slug = generate_slug(digits)
@@ -250,7 +250,7 @@ def _check_uri_available(sess: Session, uri: str) -> None:
         raise resource_uri_conflict_error()
 
 
-@async_read
+@policy_db.read
 def list_apps(sess: Session, user_id: str) -> list[ListAppsItem]:
     apps = sess.scalars(
         select(model.App)
@@ -290,7 +290,7 @@ def list_apps(sess: Session, user_id: str) -> list[ListAppsItem]:
     ]
 
 
-@async_read
+@policy_db.read
 def list_idps(sess: Session, issuer: str) -> list[IdpView]:
     idps = sess.scalars(
         select(model.IdentityProvider).order_by(
@@ -300,7 +300,7 @@ def list_idps(sess: Session, issuer: str) -> list[IdpView]:
     return [idp_view(idp, issuer) for idp in idps]
 
 
-@async_write
+@policy_db.write
 def create_app(sess: Session, user_id: str, body: AppCreate) -> AppView:
     user = sess.scalars(
         select(model.User).where(model.User.user_id == user_id)
@@ -330,7 +330,7 @@ def create_app(sess: Session, user_id: str, body: AppCreate) -> AppView:
     return app_view(app)
 
 
-@async_write
+@policy_db.write
 def update_app(sess: Session, user_id: str, app_id: str, body: AppUpdate) -> AppView:
     app = get_owned_app(sess, user_id, app_id)
 
@@ -344,13 +344,13 @@ def update_app(sess: Session, user_id: str, app_id: str, body: AppUpdate) -> App
     return app_view(app)
 
 
-@async_write
+@policy_db.write
 def delete_app(sess: Session, user_id: str, app_id: str) -> None:
     app = get_owned_app(sess, user_id, app_id)
     sess.execute(delete(model.App).where(model.App.join_key == app.join_key))
 
 
-@async_write
+@policy_db.write
 def delete_app_owner(
     sess: Session, user_id: str, app_id: str, owner_user_id: str
 ) -> None:
@@ -372,7 +372,7 @@ def delete_app_owner(
     sess.execute(delete(model.AppOwner).where(model.AppOwner.join_key == owner_key))
 
 
-@async_write
+@policy_db.write
 def put_app_idp(
     sess: Session,
     user_id: str,
@@ -422,7 +422,7 @@ def put_app_idp(
     return AppIdpView(idp_id=idp.idp_id, name=idp.name, client_id=app_idp.client_id)
 
 
-@async_write
+@policy_db.write
 def delete_app_idp(sess: Session, user_id: str, app_id: str, idp_id: str) -> None:
     app = get_owned_app(sess, user_id, app_id)
 
@@ -444,7 +444,7 @@ def delete_app_idp(sess: Session, user_id: str, app_id: str, idp_id: str) -> Non
     )
 
 
-@async_write
+@policy_db.write
 def create_client(
     sess: Session, user_id: str, app_id: str, body: ClientCreate
 ) -> ClientSecretView:
@@ -476,7 +476,7 @@ def create_client(
     return _client_secret_view(client, client_secret)
 
 
-@async_write
+@policy_db.write
 def update_client(
     sess: Session, user_id: str, app_id: str, client_id: str, body: ClientUpdate
 ) -> ClientView:
@@ -491,7 +491,7 @@ def update_client(
     return _client_view(client)
 
 
-@async_write
+@policy_db.write
 def rotate_client_secret(
     sess: Session, user_id: str, app_id: str, client_id: str
 ) -> ClientSecretView:
@@ -507,7 +507,7 @@ def rotate_client_secret(
     return _client_secret_view(client, client_secret)
 
 
-@async_write
+@policy_db.write
 def delete_client(
     sess: Session,
     user_id: str,
@@ -518,7 +518,7 @@ def delete_client(
     sess.execute(delete(model.Client).where(model.Client.join_key == client.join_key))
 
 
-@async_write
+@policy_db.write
 def create_resource(
     sess: Session, user_id: str, app_id: str, body: ResourceCreate
 ) -> ResourceView:
@@ -541,7 +541,7 @@ def create_resource(
     return resource_view(resource)
 
 
-@async_write
+@policy_db.write
 def update_resource(
     sess: Session, user_id: str, app_id: str, resource_id: str, body: ResourceUpdate
 ) -> ResourceView:
@@ -557,7 +557,7 @@ def update_resource(
     return resource_view(resource)
 
 
-@async_write
+@policy_db.write
 def delete_resource(sess: Session, user_id: str, app_id: str, resource_id: str) -> None:
     resource = _get_owned_resource(sess, user_id, app_id, resource_id)
 
