@@ -128,3 +128,20 @@ class AppAccessRequest(_TimestampMixin, BaseModel):
     requested_by_user_id: str
     decided_by_user_id: str | None
     decided_at: datetime | None
+
+
+class OwnerInviteStatus(enum.StrEnum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    DECLINED = "declined"
+    CANCELLED = "cancelled"
+
+
+class AppOwnerInvite(_TimestampMixin, BaseModel):
+    invite_id: str
+    app_id: str
+    invitee_user_id: str
+    invited_by_user_id: str
+    status: OwnerInviteStatus
+    decided_by_user_id: str | None
+    decided_at: datetime | None

@@ -213,6 +213,11 @@ def lookup_user_identity(
     )
 
 
+def name_claim(claims: dict[str, Any]) -> str | None:
+    name = claims.get("name")
+    return name if isinstance(name, str) and name else None
+
+
 @async_write
 def register_user(
     sess: Session,
@@ -234,6 +239,7 @@ def register_user(
     user = model.User(
         user_id=user_id,
         claims=claims_json,
+        name=name_claim(claims),
         created_at=timestamp,
         updated_at=timestamp,
     )
@@ -265,6 +271,7 @@ def update_user_claims(
         select(model.User).where(model.User.user_id == user.user_id)
     ).one()
     model_user.claims = claims_json
+    model_user.name = name_claim(claims)
     model_user.updated_at = timestamp
 
     return model_user.to_schema()

@@ -61,6 +61,15 @@ async def delete_app(
     await app_manager.delete_app(user_id, app_id)
 
 
+@router.delete("/{app_id}/owners/{owner_user_id}", status_code=204)
+async def delete_app_owner(
+    user_id: UserId,
+    app_id: str,
+    owner_user_id: str,
+) -> None:
+    await app_manager.delete_app_owner(user_id, app_id, owner_user_id)
+
+
 @router.put("/{app_id}/idps/{idp_id}")
 async def update_app_idp(
     user_id: UserId,

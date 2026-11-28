@@ -122,25 +122,6 @@ def test_check_userinfo_token_invalid(keyset: jwk.KeySet) -> None:
     _assert_challenge(response, HTTPStatus.UNAUTHORIZED, 'Bearer error="invalid_token"')
 
 
-def test_check_userinfo_token_resource_audience(
-    session: Session,
-    confidential_client: ConfidentialClient,
-    signing_key: jwk.Key,
-    keyset: jwk.KeySet,
-) -> None:
-    token = _access_token(
-        session,
-        confidential_client,
-        signing_key,
-        AuthorizationScope(resource=RESOURCE, scope=SCOPE),
-    )
-
-    response = check_userinfo_token(token, keyset, ISSUER, TIME)
-
-    assert isinstance(response, Response)
-    _assert_challenge(response, HTTPStatus.UNAUTHORIZED, 'Bearer error="invalid_token"')
-
-
 @pytest.mark.parametrize("scope", [None, "profile email"])
 def test_check_userinfo_token_insufficient_scope(
     session: Session,

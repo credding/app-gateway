@@ -54,6 +54,8 @@ class User(Base):
     join_key: Mapped[int] = mapped_column(INTEGER, primary_key=True)
     user_id: Mapped[str] = mapped_column(TEXT, unique=True)
     claims: Mapped[str] = mapped_column(TEXT)
+    # Denormalized from claims["name"] so users can be searched by name prefix.
+    name: Mapped[str | None] = mapped_column(TEXT(collation="NOCASE"))
     created_at: Mapped[int] = mapped_column(INTEGER)
     updated_at: Mapped[int] = mapped_column(INTEGER)
 
@@ -64,7 +66,10 @@ class User(Base):
         back_populates="user", lazy="raise"
     )
 
-    __table_args__ = ({"sqlite_strict": True},)
+    __table_args__ = (
+        Index("ix_user_name", name),
+        {"sqlite_strict": True},
+    )
 
     def to_schema(self) -> schema.User:
         return schema.User(
@@ -128,6 +133,9 @@ class App(Base):
         back_populates="app", lazy="raise"
     )
     access_requests: Mapped[list[AppAccessRequest]] = relationship(
+        back_populates="app", lazy="raise"
+    )
+    owner_invites: Mapped[list[AppOwnerInvite]] = relationship(
         back_populates="app", lazy="raise"
     )
 
@@ -441,6 +449,66 @@ class AppAccessRequest(Base):
             access_type=schema.AccessType(self.access_type),
             status=schema.AccessRequestStatus(self.status),
             requested_by_user_id=self.requested_by.user_id,
+            decided_by_user_id=(
+                self.decided_by.user_id if self.decided_by is not None else None
+            ),
+            decided_at=self.decided_at,
+            created_at=self.created_at,
+            updated_at=self.updated_at,
+        )
+
+
+class AppOwnerInvite(Base):
+    __tablename__ = "app_owner_invite"
+
+    join_key: Mapped[int] = mapped_column(INTEGER, primary_key=True)
+    invite_id: Mapped[str] = mapped_column(TEXT, unique=True)
+    app_key: Mapped[int] = mapped_column(
+        INTEGER, ForeignKey(App.join_key, ondelete="CASCADE")
+    )
+    invitee_user_key: Mapped[int] = mapped_column(
+        INTEGER, ForeignKey(User.join_key, ondelete="RESTRICT")
+    )
+    invited_by_user_key: Mapped[int] = mapped_column(
+        INTEGER, ForeignKey(User.join_key, ondelete="RESTRICT")
+    )
+    status: Mapped[str] = mapped_column(TEXT)
+    decided_by_user_key: Mapped[int | None] = mapped_column(
+        INTEGER, ForeignKey(User.join_key, ondelete="RESTRICT")
+    )
+    decided_at: Mapped[int | None] = mapped_column(INTEGER)
+    created_at: Mapped[int] = mapped_column(INTEGER)
+    updated_at: Mapped[int] = mapped_column(INTEGER)
+
+    app: Mapped[App] = relationship(back_populates="owner_invites", lazy="raise")
+    invitee: Mapped[User] = relationship(foreign_keys=[invitee_user_key], lazy="raise")
+    invited_by: Mapped[User] = relationship(
+        foreign_keys=[invited_by_user_key], lazy="raise"
+    )
+    decided_by: Mapped[User | None] = relationship(
+        foreign_keys=[decided_by_user_key], lazy="raise"
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_app_owner_invite_pending",
+            app_key,
+            invitee_user_key,
+            unique=True,
+            sqlite_where=text("status = 'pending'"),
+        ),
+        Index("ix_app_owner_invite_app", app_key),
+        Index("ix_app_owner_invite_invitee", invitee_user_key),
+        {"sqlite_strict": True},
+    )
+
+    def to_schema(self) -> schema.AppOwnerInvite:
+        return schema.AppOwnerInvite(
+            invite_id=self.invite_id,
+            app_id=self.app.app_id,
+            invitee_user_id=self.invitee.user_id,
+            invited_by_user_id=self.invited_by.user_id,
+            status=schema.OwnerInviteStatus(self.status),
             decided_by_user_id=(
                 self.decided_by.user_id if self.decided_by is not None else None
             ),

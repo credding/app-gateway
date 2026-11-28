@@ -74,6 +74,14 @@ def resource_uri_conflict_error() -> HTTPException:
     return app_manager_error("resource uri already in use", 409)
 
 
+def owner_not_found_error() -> HTTPException:
+    return app_manager_error("owner not found", 404)
+
+
+def last_owner_error() -> HTTPException:
+    return app_manager_error("cannot remove the last owner", 409)
+
+
 def console_app_delete_error() -> HTTPException:
     return app_manager_error("cannot delete the console app")
 
@@ -319,6 +327,28 @@ def update_app(sess: Session, user_id: str, app_id: str, body: AppUpdate) -> App
 def delete_app(sess: Session, user_id: str, app_id: str) -> None:
     app = get_owned_app(sess, user_id, app_id)
     sess.execute(delete(model.App).where(model.App.join_key == app.join_key))
+
+
+@async_write
+def delete_app_owner(
+    sess: Session, user_id: str, app_id: str, owner_user_id: str
+) -> None:
+    app = get_owned_app(sess, user_id, app_id)
+
+    owner_keys = sess.execute(
+        select(model.AppOwner.join_key, model.User.user_id)
+        .join(model.AppOwner.user)
+        .where(model.AppOwner.app_key == app.join_key)
+    ).all()
+    owner_key = next(
+        (key for key, owner_id in owner_keys if owner_id == owner_user_id), None
+    )
+    if owner_key is None:
+        raise owner_not_found_error()
+    if len(owner_keys) == 1:
+        raise last_owner_error()
+
+    sess.execute(delete(model.AppOwner).where(model.AppOwner.join_key == owner_key))
 
 
 @async_write
