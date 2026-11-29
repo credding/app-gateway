@@ -1,8 +1,9 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
-from starlette.routing import BaseRoute, Host
+from starlette.routing import Host
 
 from app_gateway.auth_server import app as auth_server
 from app_gateway.common.http import get_http_client
@@ -20,9 +21,13 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
 settings = get_settings()
 
-routes: list[BaseRoute] = [
-    Host(settings.auth_server_host, auth_server.app),
-    Host(settings.console_app_host, console_app.app),
-]
 
-app = FastAPI(routes=routes, lifespan=lifespan)
+app = FastAPI(lifespan=lifespan)
+
+app.router.routes.append(Host(settings.auth_server_host, auth_server.app))
+app.router.routes.append(Host(settings.console_app_host, console_app.app))
+
+
+@app.get("/health")
+async def health_check() -> dict[str, Any]:
+    return {"status": "ok"}
