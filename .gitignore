@@ -12,6 +12,7 @@ wheels/
 # Local development
 data/*
 !data/bootstrap.example.json
+!data/bootstrap.dev.example.json
 !data/settings.example.json
 
 # Node / frontend
