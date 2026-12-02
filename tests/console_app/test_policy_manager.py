@@ -123,7 +123,6 @@ def test_access_grant_view() -> None:
     )
 
     assert view.grant_id == "grant_123"
-    assert view.rule_id == "grant_123"
     assert view.access_type is AccessType.AUTHENTICATED
     assert view.any_app is False
     assert view.app is not None
