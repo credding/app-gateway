@@ -17,8 +17,9 @@ from app_gateway.console_app.app_schema import (
     ResourceCreate,
     ResourceUpdate,
     ResourceView,
+    SlugView,
 )
-from app_gateway.console_app.auth import UserId
+from app_gateway.console_app.auth import UserId, require_user_id
 from app_gateway.settings import Settings, get_settings
 
 type AppSettings = Annotated[Settings, Depends(get_settings)]
@@ -34,6 +35,11 @@ router = APIRouter(prefix="/api/apps", dependencies=[Depends(_no_store)])
 @router.get("")
 async def list_apps(user_id: UserId) -> ListAppsView:
     return ListAppsView(apps=await app_manager.list_apps(user_id))
+
+
+@router.get("/slug", dependencies=[Depends(require_user_id)])
+async def generate_app_slug() -> SlugView:
+    return SlugView(slug=await app_manager.generate_app_slug())
 
 
 @router.post("", status_code=201)

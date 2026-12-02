@@ -24,6 +24,7 @@ from app_gateway.console_app.app_schema import (
     ResourceView,
     UserView,
 )
+from app_gateway.console_app.slugs import generate_slug
 from app_gateway.crypto.encrypt import generate_nonce
 from app_gateway.db import async_read, async_write
 from app_gateway.db import policy_model as model
@@ -68,6 +69,10 @@ def resource_not_found_error() -> HTTPException:
 
 def slug_conflict_error() -> HTTPException:
     return app_manager_error("slug already in use", 409)
+
+
+def slug_generation_error() -> HTTPException:
+    return app_manager_error("could not generate an available slug", 503)
 
 
 def resource_uri_conflict_error() -> HTTPException:
@@ -219,9 +224,25 @@ def _get_owned_resource(
     return resource
 
 
+def _slug_in_use(sess: Session, slug: str) -> bool:
+    return bool(sess.scalar(select(exists().where(model.App.slug == slug))))
+
+
 def _check_slug_available(sess: Session, slug: str) -> None:
-    if sess.scalar(select(exists().where(model.App.slug == slug))):
+    if _slug_in_use(sess, slug):
         raise slug_conflict_error()
+
+
+_SLUG_ATTEMPTS = 5
+
+
+@async_read
+def generate_app_slug(sess: Session) -> str:
+    for digits in range(_SLUG_ATTEMPTS):
+        slug = generate_slug(digits)
+        if not _slug_in_use(sess, slug):
+            return slug
+    raise slug_generation_error()
 
 
 def _check_uri_available(sess: Session, uri: str) -> None:

@@ -47,6 +47,10 @@ class AppView(BaseModel):
     name: str
 
 
+class SlugView(BaseModel):
+    slug: str
+
+
 class AppCreate(BaseModel):
     slug: Slug
     name: Name
