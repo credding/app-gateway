@@ -105,7 +105,6 @@ def access_request_view(request: model.AppAccessRequest) -> AccessRequestView:
 def access_grant_view(grant: model.AppAccessGrant) -> AccessGrantView:
     return AccessGrantView(
         grant_id=grant.grant_id,
-        rule_id=grant.grant_id,
         access_type=AccessType(grant.access_type),
         any_app=bool(grant.any_app),
         app=app_view(grant.app) if grant.app is not None else None,

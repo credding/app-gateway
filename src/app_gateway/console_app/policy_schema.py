@@ -90,8 +90,6 @@ class AccessGrantCreate(BaseModel):
 
 class AccessGrantView(BaseModel):
     grant_id: str
-    # Deprecated alias of grant_id, until the console UI stops reading it.
-    rule_id: str
     access_type: AccessType
     any_app: bool
     app: AppView | None
