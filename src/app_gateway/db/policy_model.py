@@ -1,7 +1,7 @@
 import json
 from typing import assert_never, cast
 
-from sqlalchemy import ForeignKey, Index, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, text
 from sqlalchemy.dialects.sqlite import BLOB, INTEGER, TEXT
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -129,7 +129,7 @@ class App(Base):
     )
     clients: Mapped[list[Client]] = relationship(back_populates="app", lazy="raise")
     resources: Mapped[list[Resource]] = relationship(back_populates="app", lazy="raise")
-    access_rules: Mapped[list[AppAccessRule]] = relationship(
+    access_grants: Mapped[list[AppAccessGrant]] = relationship(
         back_populates="app", lazy="raise"
     )
     access_requests: Mapped[list[AppAccessRequest]] = relationship(
@@ -284,7 +284,7 @@ class Resource(Base):
     updated_at: Mapped[int] = mapped_column(INTEGER)
 
     app: Mapped[App] = relationship(back_populates="resources", lazy="raise")
-    access_rules: Mapped[list[AppAccessRule]] = relationship(
+    access_grants: Mapped[list[AppAccessGrant]] = relationship(
         back_populates="resource", lazy="raise"
     )
     access_policies: Mapped[list[ResourceAccessPolicy]] = relationship(
@@ -311,12 +311,14 @@ class Resource(Base):
         )
 
 
-class AppAccessRule(Base):
-    __tablename__ = "app_access_rule"
+class AppAccessGrant(Base):
+    __tablename__ = "app_access_grant"
 
     join_key: Mapped[int] = mapped_column(INTEGER, primary_key=True)
-    rule_id: Mapped[str] = mapped_column(TEXT)
-    app_key: Mapped[int] = mapped_column(
+    grant_id: Mapped[str] = mapped_column(TEXT)
+    # 1 opens the resource to every app; app_key is NULL on exactly those rows.
+    any_app: Mapped[int] = mapped_column(INTEGER)
+    app_key: Mapped[int | None] = mapped_column(
         INTEGER, ForeignKey(App.join_key, ondelete="CASCADE")
     )
     resource_key: Mapped[int] = mapped_column(
@@ -326,28 +328,40 @@ class AppAccessRule(Base):
     created_at: Mapped[int] = mapped_column(INTEGER)
     updated_at: Mapped[int] = mapped_column(INTEGER)
 
-    app: Mapped[App] = relationship(back_populates="access_rules", lazy="raise")
+    app: Mapped[App | None] = relationship(back_populates="access_grants", lazy="raise")
     resource: Mapped[Resource] = relationship(
-        back_populates="access_rules", lazy="raise"
+        back_populates="access_grants", lazy="raise"
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "any_app IN (0, 1) AND (any_app = 1) = (app_key IS NULL)",
+            name="ck_app_access_grant_any_app",
+        ),
         Index(
-            "uq_app_access_rule_app_resource_access_type",
+            "uq_app_access_grant_app_resource_access_type",
             app_key,
             resource_key,
             access_type,
             unique=True,
         ),
-        Index("ix_app_access_rule_resource", resource_key),
-        Index("uq_app_access_rule_rule_id", rule_id, unique=True),
+        Index(
+            "uq_app_access_grant_any_app_resource_access_type",
+            resource_key,
+            access_type,
+            unique=True,
+            sqlite_where=text("any_app = 1"),
+        ),
+        Index("ix_app_access_grant_resource", resource_key),
+        Index("uq_app_access_grant_grant_id", grant_id, unique=True),
         {"sqlite_strict": True},
     )
 
-    def to_schema(self) -> schema.AppAccessRule:
-        return schema.AppAccessRule(
-            rule_id=self.rule_id,
-            app_id=self.app.app_id,
+    def to_schema(self) -> schema.AppAccessGrant:
+        return schema.AppAccessGrant(
+            grant_id=self.grant_id,
+            any_app=bool(self.any_app),
+            app_id=self.app.app_id if self.app is not None else None,
             resource_id=self.resource.resource_id,
             access_type=schema.AccessType(self.access_type),
             created_at=self.created_at,

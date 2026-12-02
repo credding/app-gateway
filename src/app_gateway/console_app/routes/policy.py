@@ -7,6 +7,7 @@ from app_gateway.console_app.app_schema import ResourcePolicyView
 from app_gateway.console_app.auth import UserId
 from app_gateway.console_app.policy_schema import (
     AccessGrantCreate,
+    AccessGrantFilter,
     AccessGrantView,
     AccessRequestCreate,
     AccessRequestView,
@@ -95,7 +96,7 @@ async def deny_access_request(user_id: UserId, request_id: str) -> AccessRequest
 
 @router.get("/access-grants")
 async def list_access_grants(
-    user_id: UserId, filters: Annotated[ListFilter, Query()]
+    user_id: UserId, filters: Annotated[AccessGrantFilter, Query()]
 ) -> ListAccessGrantsView:
     return ListAccessGrantsView(
         access_grants=await policy_manager.list_access_grants(user_id, filters)
@@ -109,12 +110,12 @@ async def create_access_grant(
     return await policy_manager.create_access_grant(user_id, body)
 
 
-@router.get("/access-grants/{rule_id}")
-async def get_access_grant(user_id: UserId, rule_id: str) -> AccessGrantView:
-    return await policy_manager.get_access_grant(user_id, rule_id)
+@router.get("/access-grants/{grant_id}")
+async def get_access_grant(user_id: UserId, grant_id: str) -> AccessGrantView:
+    return await policy_manager.get_access_grant(user_id, grant_id)
 
 
-@router.delete("/access-grants/{rule_id}", status_code=204)
-async def delete_access_grant(user_id: UserId, rule_id: str) -> Response:
-    await policy_manager.delete_access_grant(user_id, rule_id)
+@router.delete("/access-grants/{grant_id}", status_code=204)
+async def delete_access_grant(user_id: UserId, grant_id: str) -> Response:
+    await policy_manager.delete_access_grant(user_id, grant_id)
     return Response(status_code=204)

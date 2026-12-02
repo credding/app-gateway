@@ -26,7 +26,7 @@ from app_gateway.oauth import (
 from app_gateway.oauth.responses import OauthRedirectResponse, OauthResponse
 from app_gateway.policy import (
     AccessType,
-    AppAccessRule,
+    AppAccessGrant,
     AppIdentityProvider,
     ClientType,
     ConfidentialClient,
@@ -171,14 +171,14 @@ def create_idp_authorization_redirect(
     request: AuthorizationRequest,
     app_idp: AppIdentityProvider,
     idp: IdentityProvider,
-    maybe_access_rule: AppAccessRule | None,
+    maybe_access_grant: AppAccessGrant | None,
     idp_state: str,
     idp_code_verifier: str,
     callback_url: str,
     time: datetime,
     issuer: str,
 ) -> CreateIdpAuthorizationRedirectResult | Response:
-    if request.resource is not None and maybe_access_rule is None:
+    if request.resource is not None and maybe_access_grant is None:
         return _error_redirect(
             issuer,
             request.redirect_uri,

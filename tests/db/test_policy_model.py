@@ -1,3 +1,8 @@
+import pytest
+from sqlalchemy import insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from app_gateway.common.clock import to_datetime
 from app_gateway.db import policy_model as model
 from app_gateway.policy import AccessRequestStatus, AccessType, ApprovalPolicy
@@ -71,9 +76,69 @@ def test_app_access_request_to_schema_undecided() -> None:
     assert result.decided_at is None
 
 
-def test_app_access_rule_to_schema() -> None:
-    rule = model.AppAccessRule(
-        rule_id="rule_123",
+def _add_grant(sess: Session, **overrides: str | int | None) -> None:
+    sess.execute(
+        insert(model.AppAccessGrant).values(
+            {
+                "grant_id": "grant_1",
+                "any_app": 0,
+                "app_key": 1,
+                "resource_key": 1,
+                "access_type": AccessType.AUTHENTICATED.value,
+                "created_at": TIME,
+                "updated_at": TIME,
+                **overrides,
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("any_app", "app_key"),
+    [(0, None), (1, 1), (2, None), (2, 1)],
+)
+def test_app_access_grant_any_app_must_match_app_key(
+    db_session: Session, any_app: int, app_key: int | None
+) -> None:
+    with pytest.raises(IntegrityError, match="ck_app_access_grant_any_app"):
+        _add_grant(db_session, any_app=any_app, app_key=app_key)
+
+
+def test_app_access_grant_open_grant_is_unique(db_session: Session) -> None:
+    _add_grant(db_session, grant_id="grant_1", any_app=1, app_key=None)
+    _add_grant(
+        db_session,
+        grant_id="grant_2",
+        any_app=1,
+        app_key=None,
+        access_type=AccessType.DELEGATED.value,
+    )
+
+    with pytest.raises(IntegrityError, match="UNIQUE"):
+        _add_grant(db_session, grant_id="grant_3", any_app=1, app_key=None)
+
+
+def test_app_access_grant_to_schema_any_app() -> None:
+    grant = model.AppAccessGrant(
+        grant_id="grant_123",
+        any_app=1,
+        app=None,
+        resource=model.Resource(resource_id="res_123"),
+        access_type=AccessType.AUTHENTICATED.value,
+        created_at=TIME,
+        updated_at=TIME,
+    )
+
+    result = grant.to_schema()
+
+    assert result.any_app is True
+    assert result.app_id is None
+
+
+def test_app_access_grant_to_schema() -> None:
+    grant = model.AppAccessGrant(
+        grant_id="grant_123",
+        any_app=0,
         app=model.App(app_id="app_123"),
         resource=model.Resource(resource_id="res_123"),
         access_type=AccessType.AUTHENTICATED.value,
@@ -81,9 +146,10 @@ def test_app_access_rule_to_schema() -> None:
         updated_at=TIME + 1,
     )
 
-    result = rule.to_schema()
+    result = grant.to_schema()
 
-    assert result.rule_id == "rule_123"
+    assert result.grant_id == "grant_123"
+    assert result.any_app is False
     assert result.app_id == "app_123"
     assert result.resource_id == "res_123"
     assert result.access_type is AccessType.AUTHENTICATED

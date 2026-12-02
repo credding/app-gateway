@@ -33,7 +33,7 @@ from app_gateway.auth_server.idp_client import (
     request_idp_userinfo,
 )
 from app_gateway.auth_server.policy_manager import (
-    lookup_app_access_rule,
+    lookup_app_access_grant,
     lookup_client_app_idp,
     lookup_client_app_idps,
     lookup_user,
@@ -92,8 +92,8 @@ async def oauth_authorize(
         case unreachable:
             assert_never(unreachable)
 
-    maybe_access_rule = (
-        await lookup_app_access_rule(
+    maybe_access_grant = (
+        await lookup_app_access_grant(
             request.client_id,
             request.resource,
             access_type,
@@ -106,7 +106,7 @@ async def oauth_authorize(
         request,
         app_idp,
         idp,
-        maybe_access_rule,
+        maybe_access_grant,
         generate_state_token(),
         generate_code_verifier(),
         str(api_request.url_for("oauth_broker_callback", idp_slug=idp.slug)),

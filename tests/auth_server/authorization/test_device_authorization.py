@@ -40,7 +40,7 @@ from app_gateway.oauth import (
     compute_code_challenge,
     normalize_user_code,
 )
-from app_gateway.policy import AppAccessRule, ConfidentialClient, User
+from app_gateway.policy import AppAccessGrant, ConfidentialClient, User
 from app_gateway.session import (
     AuthorizationScope,
     DeviceAuthorization,
@@ -124,7 +124,7 @@ def test_parse_device_authorization_request_errors(
     assert error_body(result)["error"] == expected_error
 
 
-def test_create_device_authorization(access_rule: AppAccessRule) -> None:
+def test_create_device_authorization(access_grant: AppAccessGrant) -> None:
     request = DeviceAuthorizationRequest(
         client_id=CLIENT_ID, resource=RESOURCE, scope=SCOPE
     )
@@ -132,7 +132,7 @@ def test_create_device_authorization(access_rule: AppAccessRule) -> None:
     result = create_device_authorization(
         CLIENT_ID,
         request,
-        access_rule,
+        access_grant,
         DEVICE_CODE,
         USER_CODE,
         VERIFICATION_URI,

@@ -93,9 +93,10 @@ class AccessType(enum.StrEnum):
     PUBLIC = "public"
 
 
-class AppAccessRule(_TimestampMixin, BaseModel):
-    rule_id: str
-    app_id: str
+class AppAccessGrant(_TimestampMixin, BaseModel):
+    grant_id: str
+    any_app: bool
+    app_id: str | None
     resource_id: str
     access_type: AccessType
 

@@ -55,7 +55,7 @@ from app_gateway.auth_server.idp_client import (
     refresh_idp_token,
 )
 from app_gateway.auth_server.policy_manager import (
-    lookup_app_access_rule,
+    lookup_app_access_grant,
     lookup_client,
     lookup_client_app_idp,
     lookup_resource,
@@ -200,13 +200,13 @@ async def _client_credentials_grant(
         case unreachable:
             assert_never(unreachable)
 
-    maybe_access_rule = await lookup_app_access_rule(
+    maybe_access_grant = await lookup_app_access_grant(
         client.client_id, grant.resource, AccessType.AUTONOMOUS
     )
 
     match create_client_credentials_response(
         grant,
-        maybe_access_rule,
+        maybe_access_grant,
         get_token_signing_key(
             settings.token_signing_key_seed.get_secret_value(),
             time,
@@ -374,14 +374,14 @@ async def _token_exchange_grant(
         case unreachable:
             assert_never(unreachable)
 
-    maybe_access_rule = await lookup_app_access_rule(
+    maybe_access_grant = await lookup_app_access_grant(
         client.client_id, grant.resource, exchange_access_type(grant, client)
     )
 
     match create_token_exchange_response(
         grant,
         client,
-        maybe_access_rule,
+        maybe_access_grant,
         get_token_signing_key(
             settings.token_signing_key_seed.get_secret_value(),
             time,
@@ -464,8 +464,8 @@ async def _issue_tokens(
 ) -> Response:
     session, request_scope, access_type, nonce = grant
 
-    maybe_access_rule = (
-        await lookup_app_access_rule(
+    maybe_access_grant = (
+        await lookup_app_access_grant(
             client.client_id,
             request_scope.resource,
             access_type,
@@ -484,7 +484,7 @@ async def _issue_tokens(
         session,
         client,
         request_scope,
-        maybe_access_rule,
+        maybe_access_grant,
         maybe_identity,
         nonce,
         get_token_signing_key(

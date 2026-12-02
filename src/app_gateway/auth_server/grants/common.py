@@ -23,7 +23,7 @@ from app_gateway.oauth import (
 from app_gateway.oauth.responses import OauthResponse
 from app_gateway.policy import (
     AccessType,
-    AppAccessRule,
+    AppAccessGrant,
     Client,
     ClientType,
     ConfidentialClient,
@@ -311,7 +311,7 @@ def create_token_response(
     session: Session,
     client: Client,
     request_scope: AuthorizationScope,
-    maybe_access_rule: AppAccessRule | None,
+    maybe_access_grant: AppAccessGrant | None,
     maybe_identity: UserIdentity | None,
     nonce: str | None,
     signing_key: jwk.Key,
@@ -322,7 +322,7 @@ def create_token_response(
     access_token_lifetime: timedelta,
     id_token_lifetime: timedelta,
 ) -> CreateTokenResponseResult | Response:
-    if request_scope.resource is not None and maybe_access_rule is None:
+    if request_scope.resource is not None and maybe_access_grant is None:
         return token_error_response(TokenError.INVALID_TARGET)
 
     openid = has_openid_scope(request_scope)

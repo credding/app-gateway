@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from typing import Any, NamedTuple
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, contains_eager
 
 from app_gateway.common.clock import to_timestamp
@@ -114,33 +114,42 @@ def lookup_client_app_idps(
 
 
 @async_read
-def lookup_app_access_rule(
+def lookup_app_access_grant(
     sess: Session,
     client_id: str,
     resource_uri: str,
     access_type: schema.AccessType,
-) -> schema.AppAccessRule | None:
+) -> schema.AppAccessGrant | None:
     result = sess.scalars(
-        select(model.AppAccessRule)
-        .join(model.AppAccessRule.app)
-        .join(model.Client, model.Client.app_key == model.App.join_key)
-        .join(model.AppAccessRule.resource)
+        select(model.AppAccessGrant)
+        .outerjoin(model.AppAccessGrant.app)
+        .join(
+            model.Client,
+            or_(
+                model.Client.app_key == model.AppAccessGrant.app_key,
+                model.AppAccessGrant.any_app == 1,
+            ),
+        )
+        .join(model.AppAccessGrant.resource)
         .where(
             model.Client.client_id == client_id,
             model.Resource.uri == resource_uri,
-            model.AppAccessRule.access_type == access_type,
+            model.AppAccessGrant.access_type == access_type,
         )
+        # Both an app's own grant and an open one may match; prefer its own.
+        .order_by(model.AppAccessGrant.any_app)
+        .limit(1)
         .options(
-            contains_eager(model.AppAccessRule.app),
-            contains_eager(model.AppAccessRule.resource),
+            contains_eager(model.AppAccessGrant.app),
+            contains_eager(model.AppAccessGrant.resource),
         )
     )
-    access_rule = result.one_or_none()
+    access_grant = result.one_or_none()
 
-    if access_rule is None:
+    if access_grant is None:
         return None
 
-    return access_rule.to_schema()
+    return access_grant.to_schema()
 
 
 @async_read

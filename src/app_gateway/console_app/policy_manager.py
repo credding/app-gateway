@@ -17,6 +17,7 @@ from app_gateway.console_app.app_schema import ResourcePolicyView
 from app_gateway.console_app.catalog_manager import owner_view
 from app_gateway.console_app.policy_schema import (
     AccessGrantCreate,
+    AccessGrantFilter,
     AccessGrantView,
     AccessRequestCreate,
     AccessRequestView,
@@ -101,15 +102,17 @@ def access_request_view(request: model.AppAccessRequest) -> AccessRequestView:
     )
 
 
-def access_grant_view(rule: model.AppAccessRule) -> AccessGrantView:
+def access_grant_view(grant: model.AppAccessGrant) -> AccessGrantView:
     return AccessGrantView(
-        rule_id=rule.rule_id,
-        access_type=AccessType(rule.access_type),
-        app=app_view(rule.app),
-        resource_app=app_view(rule.resource.app),
-        resource=_access_resource_view(rule.resource),
-        created_at=to_datetime(rule.created_at),
-        updated_at=to_datetime(rule.updated_at),
+        grant_id=grant.grant_id,
+        rule_id=grant.grant_id,
+        access_type=AccessType(grant.access_type),
+        any_app=bool(grant.any_app),
+        app=app_view(grant.app) if grant.app is not None else None,
+        resource_app=app_view(grant.resource.app),
+        resource=_access_resource_view(grant.resource),
+        created_at=to_datetime(grant.created_at),
+        updated_at=to_datetime(grant.updated_at),
     )
 
 
@@ -155,11 +158,36 @@ def _get_owned_resource(
     return resource
 
 
+def _resource_conditions(
+    filters: ListFilter, resource_col: InstrumentedAttribute[int]
+) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = []
+
+    if filters.resource_id is not None:
+        conditions.append(
+            resource_col
+            == select(model.Resource.join_key)
+            .where(model.Resource.resource_id == filters.resource_id)
+            .scalar_subquery()
+        )
+
+    if filters.resource_app_id is not None:
+        conditions.append(
+            resource_col.in_(
+                select(model.Resource.join_key)
+                .join(model.Resource.app)
+                .where(model.App.app_id == filters.resource_app_id)
+            )
+        )
+
+    return conditions
+
+
 def _filter_conditions(
     sess: Session,
     owned: set[int],
     filters: ListFilter,
-    app_col: InstrumentedAttribute[int],
+    app_col: InstrumentedAttribute[int] | InstrumentedAttribute[int | None],
     resource_col: InstrumentedAttribute[int],
 ) -> list[ColumnElement[bool]]:
     if (
@@ -173,57 +201,54 @@ def _filter_conditions(
     sides: list[int | None] = []
 
     if filters.app_id is not None:
-        app_key = _app_key(sess, filters.app_id)
-        sides.append(app_key)
-        conditions.append(app_col == app_key)
-
-    if filters.resource_id is not None:
-        sides.append(_resource_app_key(sess, filters.resource_id))
+        sides.append(_app_key(sess, filters.app_id))
+        # A subquery, because comparing to None would compile to IS NULL, and
+        # an unknown app would then match open grants.
         conditions.append(
-            resource_col
-            == select(model.Resource.join_key)
-            .where(model.Resource.resource_id == filters.resource_id)
+            app_col
+            == select(model.App.join_key)
+            .where(model.App.app_id == filters.app_id)
             .scalar_subquery()
         )
 
+    if filters.resource_id is not None:
+        sides.append(_resource_app_key(sess, filters.resource_id))
+
     if filters.resource_app_id is not None:
-        resource_app_key = _app_key(sess, filters.resource_app_id)
-        sides.append(resource_app_key)
-        conditions.append(
-            resource_col.in_(
-                select(model.Resource.join_key).where(
-                    model.Resource.app_key == resource_app_key
-                )
-            )
-        )
+        sides.append(_app_key(sess, filters.resource_app_id))
 
     if not any(key in owned for key in sides if key is not None):
         raise app_not_found_error()
 
-    return conditions
+    return conditions + _resource_conditions(filters, resource_col)
 
 
-def _rule_exists(
-    sess: Session, app_key: int, resource_key: int, access_type: str
+def _grant_exists(
+    sess: Session, app_key: int | None, resource_key: int, access_type: str
 ) -> bool:
     return bool(
         sess.scalar(
             select(
                 exists().where(
-                    model.AppAccessRule.app_key == app_key,
-                    model.AppAccessRule.resource_key == resource_key,
-                    model.AppAccessRule.access_type == access_type,
+                    (
+                        model.AppAccessGrant.any_app == 1
+                        if app_key is None
+                        else model.AppAccessGrant.app_key == app_key
+                    ),
+                    model.AppAccessGrant.resource_key == resource_key,
+                    model.AppAccessGrant.access_type == access_type,
                 )
             )
         )
     )
 
 
-def _new_rule(
-    app: model.App, resource: model.Resource, access_type: str, timestamp: int
-) -> model.AppAccessRule:
-    return model.AppAccessRule(
-        rule_id=generate_id_token(),
+def _new_grant(
+    app: model.App | None, resource: model.Resource, access_type: str, timestamp: int
+) -> model.AppAccessGrant:
+    return model.AppAccessGrant(
+        grant_id=generate_id_token(),
+        any_app=int(app is None),
         app=app,
         resource=resource,
         access_type=access_type,
@@ -241,10 +266,10 @@ def _select_requests() -> Select[model.AppAccessRequest]:
     )
 
 
-def _select_grants() -> Select[model.AppAccessRule]:
-    return select(model.AppAccessRule).options(
-        selectinload(model.AppAccessRule.app),
-        selectinload(model.AppAccessRule.resource).selectinload(model.Resource.app),
+def _select_grants() -> Select[model.AppAccessGrant]:
+    return select(model.AppAccessGrant).options(
+        selectinload(model.AppAccessGrant.app),
+        selectinload(model.AppAccessGrant.resource).selectinload(model.Resource.app),
     )
 
 
@@ -257,13 +282,13 @@ def _get_request(sess: Session, request_id: str) -> model.AppAccessRequest:
     return request
 
 
-def _get_grant(sess: Session, rule_id: str) -> model.AppAccessRule:
-    rule = sess.scalars(
-        _select_grants().where(model.AppAccessRule.rule_id == rule_id)
+def _get_grant(sess: Session, grant_id: str) -> model.AppAccessGrant:
+    grant = sess.scalars(
+        _select_grants().where(model.AppAccessGrant.grant_id == grant_id)
     ).one_or_none()
-    if rule is None:
+    if grant is None:
         raise access_grant_not_found_error()
-    return rule
+    return grant
 
 
 def _decide(
@@ -391,7 +416,7 @@ def create_access_request(
     if policy is None:
         raise access_type_not_offered_error()
 
-    if _rule_exists(sess, app.join_key, resource.join_key, body.access_type):
+    if _grant_exists(sess, app.join_key, resource.join_key, body.access_type):
         raise access_already_granted_error()
 
     if sess.scalar(
@@ -423,7 +448,7 @@ def create_access_request(
 
     if ApprovalPolicy(policy.approval) is ApprovalPolicy.AUTO_APPROVE:
         _decide(request, AccessRequestStatus.APPROVED, None, timestamp)
-        sess.add(_new_rule(app, resource, request.access_type, timestamp))
+        sess.add(_new_grant(app, resource, request.access_type, timestamp))
 
     return access_request_view(request)
 
@@ -493,11 +518,11 @@ def approve_access_request(
     request = _get_incoming_request(sess, user_id, request_id)
     timestamp = to_timestamp(now())
     _decide(request, AccessRequestStatus.APPROVED, _get_user(sess, user_id), timestamp)
-    if not _rule_exists(
+    if not _grant_exists(
         sess, request.app_key, request.resource_key, request.access_type
     ):
         sess.add(
-            _new_rule(request.app, request.resource, request.access_type, timestamp)
+            _new_grant(request.app, request.resource, request.access_type, timestamp)
         )
     return access_request_view(request)
 
@@ -523,18 +548,27 @@ def create_access_grant(
     resource = _get_owned_resource(
         sess, _owned_app_keys(sess, user_id), body.resource_id
     )
+    timestamp = to_timestamp(now())
+
+    if body.any_app:
+        if _grant_exists(sess, None, resource.join_key, body.access_type):
+            raise access_already_granted_error()
+        grant = _new_grant(None, resource, body.access_type.value, timestamp)
+        sess.add(grant)
+        # Pending requests stay pending: an app's own grant outlives this one.
+        return access_grant_view(grant)
+
     app = sess.scalars(
         select(model.App).where(model.App.app_id == body.app_id)
     ).one_or_none()
     if app is None:
         raise app_not_found_error()
 
-    if _rule_exists(sess, app.join_key, resource.join_key, body.access_type):
+    if _grant_exists(sess, app.join_key, resource.join_key, body.access_type):
         raise access_already_granted_error()
 
-    timestamp = to_timestamp(now())
-    rule = _new_rule(app, resource, body.access_type.value, timestamp)
-    sess.add(rule)
+    grant = _new_grant(app, resource, body.access_type.value, timestamp)
+    sess.add(grant)
 
     pending = sess.scalars(
         select(model.AppAccessRequest).where(
@@ -549,48 +583,59 @@ def create_access_grant(
             pending, AccessRequestStatus.APPROVED, _get_user(sess, user_id), timestamp
         )
 
-    return access_grant_view(rule)
+    return access_grant_view(grant)
 
 
 @async_read
 def list_access_grants(
-    sess: Session, user_id: str, filters: ListFilter
+    sess: Session, user_id: str, filters: AccessGrantFilter
 ) -> list[AccessGrantView]:
-    conditions = _filter_conditions(
-        sess,
-        _owned_app_keys(sess, user_id),
-        filters,
-        model.AppAccessRule.app_key,
-        model.AppAccessRule.resource_key,
-    )
-    rules = sess.scalars(
+    if filters.any_app:
+        # Open grants apply to everyone's apps, so any user may see them.
+        conditions = [
+            model.AppAccessGrant.any_app == 1,
+            *_resource_conditions(filters, model.AppAccessGrant.resource_key),
+        ]
+    else:
+        conditions = _filter_conditions(
+            sess,
+            _owned_app_keys(sess, user_id),
+            filters,
+            model.AppAccessGrant.app_key,
+            model.AppAccessGrant.resource_key,
+        )
+    grants = sess.scalars(
         _select_grants()
         .where(*conditions)
         .order_by(
-            model.AppAccessRule.created_at.desc(), model.AppAccessRule.join_key.desc()
+            model.AppAccessGrant.created_at.desc(),
+            model.AppAccessGrant.join_key.desc(),
         )
     ).all()
-    return [access_grant_view(rule) for rule in rules]
+    return [access_grant_view(grant) for grant in grants]
 
 
-def _get_visible_grant(
-    sess: Session, user_id: str, rule_id: str
-) -> model.AppAccessRule:
-    rule = _get_grant(sess, rule_id)
+def _owns_grant_side(sess: Session, user_id: str, grant: model.AppAccessGrant) -> bool:
     owned = _owned_app_keys(sess, user_id)
-    if rule.app_key not in owned and rule.resource.app_key not in owned:
-        raise access_grant_not_found_error()
-    return rule
+    return grant.app_key in owned or grant.resource.app_key in owned
 
 
 @async_read
-def get_access_grant(sess: Session, user_id: str, rule_id: str) -> AccessGrantView:
-    return access_grant_view(_get_visible_grant(sess, user_id, rule_id))
+def get_access_grant(sess: Session, user_id: str, grant_id: str) -> AccessGrantView:
+    grant = _get_grant(sess, grant_id)
+    if not grant.any_app and not _owns_grant_side(sess, user_id, grant):
+        raise access_grant_not_found_error()
+    return access_grant_view(grant)
 
 
 @async_write
-def delete_access_grant(sess: Session, user_id: str, rule_id: str) -> None:
-    rule = _get_visible_grant(sess, user_id, rule_id)
+def delete_access_grant(sess: Session, user_id: str, grant_id: str) -> None:
+    grant = _get_grant(sess, grant_id)
+    # Open grants have no app side, so only the resource owner passes.
+    if not _owns_grant_side(sess, user_id, grant):
+        raise access_grant_not_found_error()
     sess.execute(
-        delete(model.AppAccessRule).where(model.AppAccessRule.join_key == rule.join_key)
+        delete(model.AppAccessGrant).where(
+            model.AppAccessGrant.join_key == grant.join_key
+        )
     )

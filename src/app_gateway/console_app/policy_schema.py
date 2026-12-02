@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from app_gateway.console_app.app_schema import AppView, ResourcePolicyView
 from app_gateway.console_app.catalog_schema import OwnerView
@@ -62,16 +63,38 @@ class ListAccessRequestsView(BaseModel):
     access_requests: list[AccessRequestView]
 
 
+class AccessGrantFilter(ListFilter):
+    any_app: bool = False
+
+    @model_validator(mode="after")
+    def _check_app(self) -> Self:
+        if self.any_app and self.app_id is not None:
+            msg = "any_app and app_id cannot be combined"
+            raise ValueError(msg)
+        return self
+
+
 class AccessGrantCreate(BaseModel):
-    app_id: str
+    any_app: bool = False
+    app_id: str | None = None
     resource_id: str
     access_type: AccessType
 
+    @model_validator(mode="after")
+    def _check_app(self) -> Self:
+        if self.any_app == (self.app_id is not None):
+            msg = "exactly one of any_app or app_id is required"
+            raise ValueError(msg)
+        return self
+
 
 class AccessGrantView(BaseModel):
+    grant_id: str
+    # Deprecated alias of grant_id, until the console UI stops reading it.
     rule_id: str
     access_type: AccessType
-    app: AppView
+    any_app: bool
+    app: AppView | None
     resource_app: AppView
     resource: AccessResourceView
     created_at: datetime

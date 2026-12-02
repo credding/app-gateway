@@ -18,7 +18,7 @@ from app_gateway.oauth import (
 )
 from app_gateway.policy import (
     AccessType,
-    AppAccessRule,
+    AppAccessGrant,
     AppIdentityProvider,
     ClientType,
     ConfidentialClient,
@@ -134,9 +134,10 @@ def client_app_idps(
 
 
 @pytest.fixture
-def access_rule() -> AppAccessRule:
-    return AppAccessRule(
-        rule_id="rule_test",
+def access_grant() -> AppAccessGrant:
+    return AppAccessGrant(
+        grant_id="grant_test",
+        any_app=False,
         app_id=APP_ID,
         resource_id="res_test",
         access_type=AccessType.AUTHENTICATED,

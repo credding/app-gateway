@@ -88,7 +88,7 @@ from app_gateway.oauth import (
     TokenResponse,
     compute_code_challenge,
 )
-from app_gateway.policy import AppAccessRule, PublicClient, User
+from app_gateway.policy import AppAccessGrant, PublicClient, User
 from app_gateway.session import IdpSession, Session, decrypt_idp_refresh_token
 from app_gateway.session.schema import AuthorizationCodeSessionGrant
 from tests.auth_server.constants import (
@@ -143,7 +143,7 @@ class _IssuedTokens(NamedTuple):
 def _authorization_code_flow(
     client_app_idps: ClientAppIdentityProviders,
     app_idp_idp: AppIdpIdentityProvider,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     user: User,
     identity: UserIdentity,
     authorize_params: dict[str, str],
@@ -168,7 +168,7 @@ def _authorization_code_flow(
         parsed.request,
         parsed.app_idp,
         parsed.idp,
-        access_rule,
+        access_grant,
         "idp-state",
         idp_code_verifier,
         CALLBACK_URL,
@@ -260,7 +260,7 @@ def _authorization_code_flow(
         grant.session,
         authenticated.client,
         grant.request_scope,
-        access_rule,
+        access_grant,
         identity,
         grant.nonce,
         signing_key,
@@ -285,7 +285,7 @@ def _authorization_code_flow(
 def test_authorization_code_flow(
     client_app_idps: ClientAppIdentityProviders,
     app_idp_idp: AppIdpIdentityProvider,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     user: User,
     identity: UserIdentity,
     authorize_params: dict[str, str],
@@ -297,7 +297,7 @@ def test_authorization_code_flow(
     issued = _authorization_code_flow(
         client_app_idps,
         app_idp_idp,
-        access_rule,
+        access_grant,
         user,
         identity,
         authorize_params,
@@ -323,7 +323,7 @@ def test_authorization_code_flow(
 def test_refresh_token_flow(
     client_app_idps: ClientAppIdentityProviders,
     app_idp_idp: AppIdpIdentityProvider,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     user: User,
     identity: UserIdentity,
     authorize_params: dict[str, str],
@@ -335,7 +335,7 @@ def test_refresh_token_flow(
     issued = _authorization_code_flow(
         client_app_idps,
         app_idp_idp,
-        access_rule,
+        access_grant,
         user,
         identity,
         authorize_params,
@@ -392,7 +392,7 @@ def test_refresh_token_flow(
         refreshed.session,
         authenticated.client,
         refreshed.request_scope,
-        access_rule,
+        access_grant,
         identity,
         refreshed.nonce,
         signing_key,
@@ -428,7 +428,7 @@ type RunFlow = Callable[..., _IssuedTokens]
 def run_flow(
     client_app_idps: ClientAppIdentityProviders,
     app_idp_idp: AppIdpIdentityProvider,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     user: User,
     identity: UserIdentity,
     authorize_params: dict[str, str],
@@ -450,7 +450,7 @@ def run_flow(
         return _authorization_code_flow(
             client_app_idps,
             app_idp_idp,
-            access_rule,
+            access_grant,
             user,
             identity,
             authorize_params,
@@ -583,7 +583,7 @@ def test_refresh_token_flow_detects_rotated_token_reuse(run_flow: RunFlow) -> No
 def test_device_authorization_flow(
     client_app_idps: ClientAppIdentityProviders,
     app_idp_idp: AppIdpIdentityProvider,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     user: User,
     identity: UserIdentity,
     idp_code_verifier: str,
@@ -605,7 +605,7 @@ def test_device_authorization_flow(
     created = create_device_authorization(
         authenticated.client.client_id,
         parsed.request,
-        access_rule,
+        access_grant,
         "device-code",
         "BCDF-GHJK",
         f"{ISSUER}/oauth/device",
@@ -703,7 +703,7 @@ def test_device_authorization_flow(
         grant.session,
         authenticated.client,
         grant.request_scope,
-        access_rule,
+        access_grant,
         identity,
         grant.nonce,
         signing_key,

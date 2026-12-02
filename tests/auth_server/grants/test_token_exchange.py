@@ -29,7 +29,7 @@ from app_gateway.oauth import (
 )
 from app_gateway.policy import (
     AccessType,
-    AppAccessRule,
+    AppAccessGrant,
     Client,
     ConfidentialClient,
     PublicClient,
@@ -600,8 +600,8 @@ def test_exchange_access_type_self_hop_after_delegation_stays_delegated(
 ) -> None:
     """B acts for the user, then re-audiences its own delegated token to C.
 
-    The second hop is a self exchange, but it must still need a DELEGATED rule
-    at C rather than B's direct-access rule.
+    The second hop is a self exchange, but it must still need a DELEGATED grant
+    at C rather than B's direct-access grant.
     """
     first = check_token_exchange(
         _subject(), session, resource, rs_client, _request(), TIME, LIFETIME
@@ -656,7 +656,7 @@ def test_narrow_exchange_scope_errors(
 def test_create_token_exchange_response(
     session: Session,
     rs_client: ConfidentialClient,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     signing_key: jwk.Key,
 ) -> None:
     expires_at = to_timestamp(TIME) + 600
@@ -669,7 +669,7 @@ def test_create_token_exchange_response(
     )
 
     result = create_token_exchange_response(
-        grant, rs_client, access_rule, signing_key, "jti-456", ISSUER, TIME
+        grant, rs_client, access_grant, signing_key, "jti-456", ISSUER, TIME
     )
 
     assert isinstance(result, CreateTokenExchangeResponseResult)
@@ -707,7 +707,7 @@ def test_create_token_exchange_response(
     assert log.issued_at == TIME
 
 
-def test_create_token_exchange_response_without_access_rule(
+def test_create_token_exchange_response_without_access_grant(
     session: Session,
     confidential_client: ConfidentialClient,
     signing_key: jwk.Key,
@@ -731,7 +731,7 @@ def test_exchanged_token_round_trips_as_subject(
     session: Session,
     resource: Resource,
     rs_client: ConfidentialClient,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     signing_key: jwk.Key,
     keyset: jwk.KeySet,
     confidential_client: ConfidentialClient,
@@ -746,7 +746,7 @@ def test_exchanged_token_round_trips_as_subject(
     )
     assert isinstance(grant, TokenExchangeGrant)
     issued = create_token_exchange_response(
-        grant, rs_client, access_rule, signing_key, "jti-2", ISSUER, TIME
+        grant, rs_client, access_grant, signing_key, "jti-2", ISSUER, TIME
     )
     assert isinstance(issued, CreateTokenExchangeResponseResult)
 

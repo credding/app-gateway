@@ -26,7 +26,7 @@ from app_gateway.oauth import (
     TokenExchangeTokenType,
 )
 from app_gateway.oauth.responses import OauthResponse
-from app_gateway.policy import AccessType, AppAccessRule, Client, ClientType, Resource
+from app_gateway.policy import AccessType, AppAccessGrant, Client, ClientType, Resource
 from app_gateway.session import AccessTokenLog, AuthorizationScope, Session
 
 MAX_ACT_DEPTH = 3
@@ -118,7 +118,7 @@ def check_token_exchange(
 def exchange_access_type(grant: TokenExchangeGrant, client: Client) -> AccessType:
     # Decided by the token being issued, not by this hop: `act` is never
     # dropped, so a self exchange of a delegated token is still delegated and
-    # must not fall back to the actor's direct-access rule.
+    # must not fall back to the actor's direct-access grant.
     if grant.act is not None:
         return AccessType.DELEGATED
     return client_access_type(client)
@@ -160,13 +160,13 @@ class CreateTokenExchangeResponseResult(NamedTuple):
 def create_token_exchange_response(
     grant: TokenExchangeGrant,
     client: Client,
-    maybe_access_rule: AppAccessRule | None,
+    maybe_access_grant: AppAccessGrant | None,
     signing_key: jwk.Key,
     jti: str,
     issuer: str,
     time: datetime,
 ) -> CreateTokenExchangeResponseResult | Response:
-    if maybe_access_rule is None:
+    if maybe_access_grant is None:
         return token_error_response(TokenError.INVALID_TARGET)
 
     header, claims, access_token = create_access_token(

@@ -33,7 +33,7 @@ from app_gateway.oauth import (
 )
 from app_gateway.policy import (
     AccessType,
-    AppAccessRule,
+    AppAccessGrant,
     AppIdentityProvider,
     IdentityProvider,
     PublicClient,
@@ -196,7 +196,7 @@ def test_create_idp_authorization_redirect(
     authorize_params: dict[str, str],
     app_idp: AppIdentityProvider,
     idp: IdentityProvider,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     request_state: AuthorizationState,
     idp_code_verifier: str,
     *,
@@ -211,7 +211,7 @@ def test_create_idp_authorization_redirect(
         parsed.request,
         app_idp,
         idp,
-        access_rule if with_resource else None,
+        access_grant if with_resource else None,
         "idp-state",
         idp_code_verifier,
         CALLBACK_URL,
@@ -526,7 +526,7 @@ def test_parse_authorization_request_idp_count(
     _assert_error_redirect(result, expected_error)
 
 
-def test_create_idp_authorization_redirect_resource_without_access_rule(
+def test_create_idp_authorization_redirect_resource_without_access_grant(
     client_app_idps: ClientAppIdentityProviders,
     authorize_params: dict[str, str],
     app_idp: AppIdentityProvider,

@@ -19,7 +19,7 @@ from app_gateway.auth_server.grants.common import (
     authenticate_client,
 )
 from app_gateway.auth_server.policy_manager import (
-    lookup_app_access_rule,
+    lookup_app_access_grant,
     lookup_client,
     lookup_client_app_idps,
 )
@@ -71,8 +71,8 @@ async def oauth_device_authorization(
         case unreachable:
             assert_never(unreachable)
 
-    maybe_access_rule = (
-        await lookup_app_access_rule(
+    maybe_access_grant = (
+        await lookup_app_access_grant(
             client.client_id,
             request.resource,
             AccessType.PUBLIC
@@ -86,7 +86,7 @@ async def oauth_device_authorization(
     match create_device_authorization(
         client.client_id,
         request,
-        maybe_access_rule,
+        maybe_access_grant,
         generate_device_code(),
         generate_user_code(),
         str(api_request.url_for("oauth_device")),

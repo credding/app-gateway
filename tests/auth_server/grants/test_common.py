@@ -28,7 +28,7 @@ from app_gateway.common.tokens import hash_token
 from app_gateway.oauth import AuthorizationCodeTokenRequest, GrantType
 from app_gateway.policy import (
     AccessType,
-    AppAccessRule,
+    AppAccessGrant,
     ConfidentialClient,
     PublicClient,
 )
@@ -261,7 +261,7 @@ def test_create_token_response(
     session: Session,
     confidential_client: ConfidentialClient,
     request_scope: AuthorizationScope,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     identity: UserIdentity,
     signing_key: jwk.Key,
 ) -> None:
@@ -271,7 +271,7 @@ def test_create_token_response(
         session,
         confidential_client,
         request_scope,
-        access_rule,
+        access_grant,
         identity,
         REQUEST_NONCE,
         signing_key,
@@ -555,7 +555,7 @@ def _create_token_response(
     session: Session,
     client: ConfidentialClient | PublicClient,
     request_scope: AuthorizationScope,
-    access_rule: AppAccessRule | None,
+    access_grant: AppAccessGrant | None,
     identity: UserIdentity | None,
     signing_key: jwk.Key,
 ) -> CreateTokenResponseResult | Response:
@@ -563,7 +563,7 @@ def _create_token_response(
         session,
         client,
         request_scope,
-        access_rule,
+        access_grant,
         identity,
         None,
         signing_key,
@@ -576,7 +576,7 @@ def _create_token_response(
     )
 
 
-def test_create_token_response_resource_without_access_rule(
+def test_create_token_response_resource_without_access_grant(
     session: Session,
     confidential_client: ConfidentialClient,
     request_scope: AuthorizationScope,
@@ -595,11 +595,11 @@ def test_create_token_response_openid_without_identity(
     session: Session,
     confidential_client: ConfidentialClient,
     request_scope: AuthorizationScope,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     signing_key: jwk.Key,
 ) -> None:
     result = _create_token_response(
-        session, confidential_client, request_scope, access_rule, None, signing_key
+        session, confidential_client, request_scope, access_grant, None, signing_key
     )
 
     assert isinstance(result, Response)

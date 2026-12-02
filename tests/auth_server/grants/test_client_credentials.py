@@ -14,7 +14,7 @@ from app_gateway.auth_server.grants.client_credentials import (
 )
 from app_gateway.common.clock import to_timestamp
 from app_gateway.oauth import ClientCredentialsTokenRequest, GrantType
-from app_gateway.policy import AppAccessRule, ConfidentialClient, PublicClient
+from app_gateway.policy import AppAccessGrant, ConfidentialClient, PublicClient
 from app_gateway.session import AuthorizationScope
 from tests.auth_server.constants import CLIENT_ID, ISSUER, RESOURCE, TIME
 from tests.auth_server.helpers import error_body
@@ -69,12 +69,12 @@ def test_check_client_credentials_rejects_scope(
 
 def test_create_client_credentials_response(
     confidential_client: ConfidentialClient,
-    access_rule: AppAccessRule,
+    access_grant: AppAccessGrant,
     signing_key: jwk.Key,
 ) -> None:
     result = create_client_credentials_response(
         ClientCredentialsGrant(confidential_client, RESOURCE),
-        access_rule,
+        access_grant,
         signing_key,
         "jti",
         ISSUER,
@@ -108,7 +108,7 @@ def test_create_client_credentials_response(
     assert log.issued_at == TIME
 
 
-def test_create_client_credentials_response_without_access_rule(
+def test_create_client_credentials_response_without_access_grant(
     confidential_client: ConfidentialClient,
     signing_key: jwk.Key,
 ) -> None:

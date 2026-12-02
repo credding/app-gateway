@@ -17,7 +17,7 @@ from app_gateway.oauth import (
     TokenResponse,
 )
 from app_gateway.oauth.responses import OauthResponse
-from app_gateway.policy import AppAccessRule, Client, ConfidentialClient
+from app_gateway.policy import AppAccessGrant, Client, ConfidentialClient
 from app_gateway.session import AccessTokenLog, AuthorizationScope
 
 
@@ -48,14 +48,14 @@ class CreateClientCredentialsResponseResult(NamedTuple):
 
 def create_client_credentials_response(
     grant: ClientCredentialsGrant,
-    maybe_access_rule: AppAccessRule | None,
+    maybe_access_grant: AppAccessGrant | None,
     signing_key: jwk.Key,
     jti: str,
     issuer: str,
     time: datetime,
     access_token_lifetime: timedelta,
 ) -> CreateClientCredentialsResponseResult | Response:
-    if maybe_access_rule is None:
+    if maybe_access_grant is None:
         return token_error_response(TokenError.INVALID_TARGET)
 
     scope = AuthorizationScope(resource=grant.resource)

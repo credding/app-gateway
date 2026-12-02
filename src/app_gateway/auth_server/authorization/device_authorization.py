@@ -33,7 +33,7 @@ from app_gateway.oauth import (
 )
 from app_gateway.oauth.responses import OauthRedirectResponse, OauthResponse
 from app_gateway.policy import (
-    AppAccessRule,
+    AppAccessGrant,
     AppIdentityProvider,
     IdentityProvider,
     User,
@@ -99,7 +99,7 @@ class CreateDeviceAuthorizationResult(NamedTuple):
 def create_device_authorization(
     client_id: str,
     request: DeviceAuthorizationRequest,
-    maybe_access_rule: AppAccessRule | None,
+    maybe_access_grant: AppAccessGrant | None,
     device_code: str,
     user_code: str,
     verification_uri: str,
@@ -107,7 +107,7 @@ def create_device_authorization(
     lifetime: timedelta,
     interval: timedelta,
 ) -> CreateDeviceAuthorizationResult | Response:
-    if request.resource is not None and maybe_access_rule is None:
+    if request.resource is not None and maybe_access_grant is None:
         return token_error_response(TokenError.INVALID_TARGET)
 
     return CreateDeviceAuthorizationResult(
