@@ -39,6 +39,7 @@ def create_authorization_server_metadata_response(
             response_types_supported=[ResponseType.CODE],
             grant_types_supported=[
                 GrantType.AUTHORIZATION_CODE,
+                GrantType.CLIENT_CREDENTIALS,
                 GrantType.REFRESH_TOKEN,
                 GrantType.DEVICE_CODE,
                 GrantType.TOKEN_EXCHANGE,

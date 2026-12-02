@@ -47,7 +47,8 @@ def _access_token(
     scope: AuthorizationScope,
 ) -> str:
     return create_access_token(
-        session,
+        session.user_id,
+        session.session_id,
         client,
         scope,
         signing_key,
@@ -120,6 +121,30 @@ def test_check_userinfo_token_invalid(keyset: jwk.KeySet) -> None:
 
     assert isinstance(response, Response)
     _assert_challenge(response, HTTPStatus.UNAUTHORIZED, 'Bearer error="invalid_token"')
+
+
+def test_check_userinfo_token_without_session(
+    confidential_client: ConfidentialClient,
+    request_scope: AuthorizationScope,
+    signing_key: jwk.Key,
+    keyset: jwk.KeySet,
+) -> None:
+    token = create_access_token(
+        CLIENT_ID,
+        None,
+        confidential_client,
+        request_scope,
+        signing_key,
+        "jti",
+        ISSUER,
+        TIME,
+        to_timestamp(TIME + LIFETIME),
+    ).token
+
+    response = check_userinfo_token(token, keyset, ISSUER, TIME)
+
+    assert isinstance(response, Response)
+    _assert_challenge(response, 401, 'Bearer error="invalid_token"')
 
 
 @pytest.mark.parametrize("scope", [None, "profile email"])

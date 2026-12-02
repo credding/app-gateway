@@ -9,6 +9,12 @@ from app_gateway.auth_server.authorization.idp_authentication import (
 from app_gateway.auth_server.grants.authorization_code import (
     parse_authorization_code_grant,
 )
+from app_gateway.auth_server.grants.client_credentials import (
+    ClientCredentialsGrant,
+    CreateClientCredentialsResponseResult,
+    check_client_credentials,
+    create_client_credentials_response,
+)
 from app_gateway.auth_server.grants.common import (
     AuthenticateClientResult,
     CreateTokenResponseResult,
@@ -18,7 +24,6 @@ from app_gateway.auth_server.grants.common import (
     authenticate_client,
     create_token_response,
     parse_token_request,
-    unsupported_grant_type_response,
 )
 from app_gateway.auth_server.grants.device_code import (
     check_device_authorization,
@@ -74,6 +79,7 @@ from app_gateway.common.validation import parse_form_params
 from app_gateway.crypto.encrypt import generate_nonce
 from app_gateway.oauth import (
     AuthorizationCodeTokenRequest,
+    ClientCredentialsTokenRequest,
     DeviceCodeTokenRequest,
     GrantType,
     RefreshTokenTokenRequest,
@@ -81,7 +87,7 @@ from app_gateway.oauth import (
     TokenResponse,
     generate_refresh_token,
 )
-from app_gateway.policy import Client
+from app_gateway.policy import AccessType, Client
 from app_gateway.session import IdpSession, Session
 from app_gateway.settings import Settings, get_settings
 
@@ -123,6 +129,8 @@ async def oauth_token(
                 session_lifetime,
                 time,
             )
+        case ClientCredentialsTokenRequest():
+            return await _client_credentials_grant(settings, client, request, time)
         case RefreshTokenTokenRequest():
             return await _refresh_token_grant(
                 settings,
@@ -142,8 +150,8 @@ async def oauth_token(
             )
         case TokenExchangeTokenRequest():
             return await _token_exchange_grant(settings, client, request, time)
-        case _:
-            return unsupported_grant_type_response()
+        case unreachable:
+            assert_never(unreachable)
 
 
 async def _authorization_code_grant(
@@ -176,6 +184,49 @@ async def _authorization_code_grant(
             assert_never(unreachable)
 
     return await _issue_tokens(settings, client, grant, time)
+
+
+async def _client_credentials_grant(
+    settings: Settings,
+    client: Client,
+    request: ClientCredentialsTokenRequest,
+    time: datetime,
+) -> Response:
+    match check_client_credentials(client, request):
+        case ClientCredentialsGrant() as grant:
+            pass
+        case Response() as error_response:
+            return error_response
+        case unreachable:
+            assert_never(unreachable)
+
+    maybe_access_rule = await lookup_app_access_rule(
+        client.client_id, grant.resource, AccessType.AUTONOMOUS
+    )
+
+    match create_client_credentials_response(
+        grant,
+        maybe_access_rule,
+        get_token_signing_key(
+            settings.token_signing_key_seed.get_secret_value(),
+            time,
+            settings.key_rotation_schedule,
+        ),
+        generate_id_token(),
+        settings.auth_server_issuer,
+        time,
+        settings.access_token_lifetime,
+    ):
+        case CreateClientCredentialsResponseResult(access_token_log, response):
+            pass
+        case Response() as error_response:
+            return error_response
+        case unreachable:
+            assert_never(unreachable)
+
+    await save_access_token_log(access_token_log)
+
+    return response
 
 
 async def _refresh_token_grant(

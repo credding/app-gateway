@@ -15,7 +15,9 @@ from app_gateway.auth_server.grants.common import (
     ParseTokenRequestResult,
     TokenGrantResult,
     authenticate_client,
+    create_access_token,
     create_token_response,
+    decode_access_token,
     narrow_request_scope,
     parse_client_credentials,
     parse_token_request,
@@ -223,6 +225,36 @@ def test_narrow_request_scope_public_client(
 
     assert isinstance(result, TokenGrantResult)
     assert result.access_type is AccessType.PUBLIC
+
+
+@pytest.mark.parametrize("sid", [SESSION_ID, None])
+def test_access_token_session(
+    sid: str | None,
+    confidential_client: ConfidentialClient,
+    request_scope: AuthorizationScope,
+    signing_key: jwk.Key,
+) -> None:
+    result = create_access_token(
+        USER_ID,
+        sid,
+        confidential_client,
+        request_scope,
+        signing_key,
+        "jti",
+        ISSUER,
+        TIME,
+        to_timestamp(TIME) + 60,
+    )
+    decoded = decode_access_token(result.token, jwk.KeySet([signing_key]), ISSUER, TIME)
+
+    assert result.claims["sub"] == USER_ID
+    if sid is None:
+        assert "sid" not in result.claims
+        assert decoded is None
+    else:
+        assert result.claims["sid"] == sid
+        assert decoded is not None
+        assert decoded.sid == sid
 
 
 def test_create_token_response(

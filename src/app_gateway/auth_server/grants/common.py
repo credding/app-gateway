@@ -216,7 +216,8 @@ class AccessToken(NamedTuple):
 
 
 def create_access_token(
-    session: Session,
+    sub: str,
+    sid: str | None,
     client: Client,
     scope: AuthorizationScope,
     signing_key: jwk.Key,
@@ -230,14 +231,15 @@ def create_access_token(
     header: dict[str, Any] = {"alg": "ES256", "typ": "at+jwt", "kid": signing_key.kid}
     claims: dict[str, Any] = {
         "iss": issuer,
-        "sub": session.user_id,
+        "sub": sub,
         "aud": scope.resource or client.client_id,
         "client_id": client.client_id,
-        "sid": session.session_id,
         "iat": to_timestamp(time),
         "exp": expires_at,
         "jti": jti,
     }
+    if sid is not None:
+        claims["sid"] = sid
     if scope.scope is not None:
         claims["scope"] = scope.scope
     # RFC 8693 Section 4.1: delegation chain, current actor outermost.
@@ -329,7 +331,8 @@ def create_token_response(
 
     expires_in = to_seconds(access_token_lifetime)
     header, claims, access_token = create_access_token(
-        session,
+        session.user_id,
+        session.session_id,
         client,
         request_scope,
         signing_key,
@@ -391,10 +394,6 @@ def _invalid_client(*, basic: bool) -> Response:
             headers={"www-authenticate": 'Basic realm="token"'},
         )
     return token_error_response(TokenError.INVALID_CLIENT)
-
-
-def unsupported_grant_type_response() -> Response:
-    return token_error_response(TokenError.UNSUPPORTED_GRANT_TYPE)
 
 
 def token_error_response(

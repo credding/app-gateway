@@ -92,7 +92,8 @@ def _subject_token(
     act: dict[str, Any] | None = None,
 ) -> str:
     return create_access_token(
-        session,
+        session.user_id,
+        session.session_id,
         client,
         AuthorizationScope(resource=resource, scope=scope),
         signing_key,
@@ -166,7 +167,8 @@ def test_decode_subject_token_across_key_rotation(
         TOKEN_SIGNING_SEED, issued_at, KEY_ROTATION_SCHEDULE
     )
     token = create_access_token(
-        session,
+        session.user_id,
+        session.session_id,
         confidential_client,
         AuthorizationScope(resource=RESOURCE, scope=SCOPE),
         old_key,
@@ -252,6 +254,26 @@ def test_decode_subject_token_foreign_key(
         b"some-other-signing-seed-0123456789", TIME, KEY_ROTATION_SCHEDULE
     )
     token = _subject_token(session, confidential_client, foreign_key)
+
+    _assert_error(decode_subject_token(token, keyset, ISSUER, TIME), "invalid_grant")
+
+
+def test_decode_subject_token_without_session(
+    confidential_client: ConfidentialClient,
+    signing_key: jwk.Key,
+    keyset: jwk.KeySet,
+) -> None:
+    token = create_access_token(
+        CLIENT_ID,
+        None,
+        confidential_client,
+        AuthorizationScope(resource=RESOURCE),
+        signing_key,
+        "subject-jti",
+        ISSUER,
+        TIME,
+        to_timestamp(TIME + LIFETIME),
+    ).token
 
     _assert_error(decode_subject_token(token, keyset, ISSUER, TIME), "invalid_grant")
 

@@ -170,7 +170,8 @@ def create_token_exchange_response(
         return token_error_response(TokenError.INVALID_TARGET)
 
     header, claims, access_token = create_access_token(
-        grant.session,
+        grant.session.user_id,
+        grant.session.session_id,
         client,
         grant.request_scope,
         signing_key,

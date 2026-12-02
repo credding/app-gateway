@@ -38,6 +38,7 @@ def test_create_authorization_server_metadata_response() -> None:
         "response_types_supported": ["code"],
         "grant_types_supported": [
             "authorization_code",
+            "client_credentials",
             "refresh_token",
             "urn:ietf:params:oauth:grant-type:device_code",
             "urn:ietf:params:oauth:grant-type:token-exchange",
