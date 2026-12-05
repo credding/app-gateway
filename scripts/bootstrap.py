@@ -9,8 +9,7 @@ from pathlib import Path
 from typing import assert_never
 from urllib.parse import urlsplit
 
-from alembic import command
-from alembic.config import Config
+from migrate import run_db_migrations
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -80,16 +79,6 @@ def main() -> None:
     init_secrets()
     settings = init_settings(config)
     init_policy_db(config, settings, now())
-
-
-def run_db_migrations() -> None:
-    for database in ("policy", "session"):
-        config = Config(
-            file_="alembic.ini",
-            ini_section=database,
-            toml_file="pyproject.toml",
-        )
-        command.upgrade(config, "head")
 
 
 def init_secrets() -> None:
