@@ -2,7 +2,7 @@ from collections.abc import Callable, Coroutine
 from functools import wraps
 from pathlib import Path
 from sqlite3 import LEGACY_TRANSACTION_CONTROL
-from typing import Any, Concatenate
+from typing import Any, Concatenate, Literal
 
 from anyio import CapacityLimiter, to_thread
 from sqlalchemy import Connection, create_engine
@@ -19,18 +19,6 @@ SESSION_DATABASE = DATA_DIR / "session.db"
 
 _READ_TOKENS = 10
 _WRITE_TOKENS = 1
-
-
-def _do_connect_write(
-    dbapi_connection: DBAPIConnection,
-    connection_record: ConnectionPoolEntry,  # ruff: ignore[unused-function-argument]
-) -> None:
-    dbapi_connection.execute("PRAGMA journal_mode=WAL")
-    dbapi_connection.execute("PRAGMA foreign_keys=ON")
-
-
-def _do_begin_write(conn: Connection) -> None:
-    conn.exec_driver_sql("BEGIN IMMEDIATE")
 
 
 def _async_with_session[**P, R](
@@ -50,7 +38,13 @@ def _async_with_session[**P, R](
 
 
 class Database:
-    def __init__(self, path: Path) -> None:
+    def __init__(
+        self,
+        path: Path,
+        synchronous: Literal["FULL", "NORMAL"] = "FULL",
+    ) -> None:
+        self._synchronous = synchronous
+
         read_engine = create_engine(
             f"sqlite:///file:{path}?uri=true&mode=ro",
             pool_size=_READ_TOKENS,
@@ -71,14 +65,26 @@ class Database:
                 "autocommit": LEGACY_TRANSACTION_CONTROL,
             },
         )
-        listens_for(write_engine, "connect")(_do_connect_write)
-        listens_for(write_engine, "begin")(_do_begin_write)
+        listens_for(write_engine, "connect")(self._do_connect_write)
+        listens_for(write_engine, "begin")(self._do_begin_write)
 
         self.read_limiter = CapacityLimiter(_READ_TOKENS)
         self.write_limiter = CapacityLimiter(_WRITE_TOKENS)
 
         self.read_session = sessionmaker(read_engine)
         self.write_session = sessionmaker(write_engine)
+
+    def _do_connect_write(
+        self,
+        dbapi_connection: DBAPIConnection,
+        connection_record: ConnectionPoolEntry,  # ruff: ignore[unused-function-argument]
+    ) -> None:
+        dbapi_connection.execute("PRAGMA journal_mode=WAL")
+        dbapi_connection.execute(f"PRAGMA synchronous={self._synchronous}")
+        dbapi_connection.execute("PRAGMA foreign_keys=ON")
+
+    def _do_begin_write(self, conn: Connection) -> None:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
 
     def read[**P, R](
         self,
@@ -94,4 +100,4 @@ class Database:
 
 
 policy_db = Database(POLICY_DATABASE)
-session_db = Database(SESSION_DATABASE)
+session_db = Database(SESSION_DATABASE, synchronous="NORMAL")
