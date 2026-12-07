@@ -22,6 +22,7 @@ from app_gateway.console_app.policy_schema import (
     AccessRequestCreate,
     AccessRequestView,
     AccessResourceView,
+    IncomingAccessRequestFilter,
     ListFilter,
     ResourcePolicyCreate,
     ResourcePolicyFilter,
@@ -466,6 +467,28 @@ def list_access_requests(
     requests = sess.scalars(
         _select_requests()
         .where(*conditions)
+        .order_by(
+            model.AppAccessRequest.created_at.desc(),
+            model.AppAccessRequest.join_key.desc(),
+        )
+    ).all()
+    return [access_request_view(request) for request in requests]
+
+
+@policy_db.read
+def list_incoming_access_requests(
+    sess: Session, user_id: str, filters: IncomingAccessRequestFilter
+) -> list[AccessRequestView]:
+    owned = _owned_app_keys(sess, user_id)
+    if not owned:
+        return []
+    requests = sess.scalars(
+        _select_requests()
+        .join(model.AppAccessRequest.resource)
+        .where(
+            model.Resource.app_key.in_(owned),
+            model.AppAccessRequest.status == filters.status.value,
+        )
         .order_by(
             model.AppAccessRequest.created_at.desc(),
             model.AppAccessRequest.join_key.desc(),

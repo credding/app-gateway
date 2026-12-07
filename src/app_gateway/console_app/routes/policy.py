@@ -11,6 +11,7 @@ from app_gateway.console_app.policy_schema import (
     AccessGrantView,
     AccessRequestCreate,
     AccessRequestView,
+    IncomingAccessRequestFilter,
     ListAccessGrantsView,
     ListAccessRequestsView,
     ListFilter,
@@ -72,6 +73,17 @@ async def create_access_request(
     user_id: UserId, body: AccessRequestCreate
 ) -> AccessRequestView:
     return await policy_manager.create_access_request(user_id, body)
+
+
+@router.get("/access-requests/incoming")
+async def list_incoming_access_requests(
+    user_id: UserId, filters: Annotated[IncomingAccessRequestFilter, Query()]
+) -> ListAccessRequestsView:
+    return ListAccessRequestsView(
+        access_requests=await policy_manager.list_incoming_access_requests(
+            user_id, filters
+        )
+    )
 
 
 @router.get("/access-requests/{request_id}")

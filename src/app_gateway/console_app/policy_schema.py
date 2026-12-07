@@ -59,6 +59,10 @@ class AccessRequestView(BaseModel):
     updated_at: datetime
 
 
+class IncomingAccessRequestFilter(BaseModel):
+    status: AccessRequestStatus = AccessRequestStatus.PENDING
+
+
 class ListAccessRequestsView(BaseModel):
     access_requests: list[AccessRequestView]
 

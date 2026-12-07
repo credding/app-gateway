@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from http import HTTPStatus
 from inspect import unwrap
 
@@ -10,12 +11,15 @@ from app_gateway.console_app.policy_manager import (
     access_grant_view,
     access_request_view,
     approve_access_request,
+    cancel_access_request,
     create_access_grant,
     create_access_request,
     delete_access_grant,
+    deny_access_request,
     get_access_grant,
     get_access_request,
     list_access_grants,
+    list_incoming_access_requests,
 )
 from app_gateway.console_app.policy_schema import (
     AccessGrantCreate,
@@ -23,6 +27,7 @@ from app_gateway.console_app.policy_schema import (
     AccessGrantView,
     AccessRequestCreate,
     AccessRequestView,
+    IncomingAccessRequestFilter,
 )
 from app_gateway.db import policy_model as model
 from app_gateway.policy import AccessRequestStatus, AccessType, ApprovalPolicy
@@ -286,6 +291,57 @@ def test_approve_access_request_on_open_resource(sess: Session) -> None:
 
     assert len(own) == 1
     assert own != [open_grant.grant_id]
+
+
+def _list_incoming(
+    sess: Session,
+    user_id: str,
+    status: AccessRequestStatus = AccessRequestStatus.PENDING,
+) -> list[str]:
+    filters = IncomingAccessRequestFilter(status=status)
+    views = unwrap(list_incoming_access_requests)(sess, user_id, filters)
+    return [view.request_id for view in views]
+
+
+def test_list_incoming_access_requests_defaults_to_pending() -> None:
+    assert IncomingAccessRequestFilter().status is AccessRequestStatus.PENDING
+
+
+def test_list_incoming_access_requests_for_resource_owner(sess: Session) -> None:
+    request = _create_request(sess)
+
+    assert _list_incoming(sess, OWNER) == [request.request_id]
+
+
+@pytest.mark.parametrize("user_id", [REQUESTER, OUTSIDER])
+def test_list_incoming_access_requests_excludes_non_owners(
+    sess: Session, user_id: str
+) -> None:
+    _create_request(sess)
+
+    assert _list_incoming(sess, user_id) == []
+
+
+@pytest.mark.parametrize(
+    ("decide", "user_id", "status"),
+    [
+        (approve_access_request, OWNER, AccessRequestStatus.APPROVED),
+        (deny_access_request, OWNER, AccessRequestStatus.DENIED),
+        (cancel_access_request, REQUESTER, AccessRequestStatus.CANCELLED),
+    ],
+)
+def test_list_incoming_access_requests_by_status(
+    sess: Session,
+    decide: Callable[..., AccessRequestView],
+    user_id: str,
+    status: AccessRequestStatus,
+) -> None:
+    request = _create_request(sess)
+    unwrap(decide)(sess, user_id, request.request_id)
+    sess.flush()
+
+    assert _list_incoming(sess, OWNER) == []
+    assert _list_incoming(sess, OWNER, status) == [request.request_id]
 
 
 def test_list_access_grants_any_app_visible_to_everyone(sess: Session) -> None:

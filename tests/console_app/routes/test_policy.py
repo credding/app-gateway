@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app_gateway.console_app import policy_manager
 from app_gateway.console_app.app import app
 from app_gateway.console_app.auth import require_user_id
+from app_gateway.policy import AccessRequestStatus
 
 
 @pytest.fixture
@@ -55,3 +56,40 @@ def test_create_access_grant_requires_exactly_one(
     response = client.post("/api/policy/access-grants", json=body)
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+@pytest.fixture
+def list_incoming(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    mock = AsyncMock(return_value=[])
+    monkeypatch.setattr(policy_manager, "list_incoming_access_requests", mock)
+    return mock
+
+
+@pytest.mark.parametrize(
+    ("query", "status"),
+    [
+        ("", AccessRequestStatus.PENDING),
+        ("?status=approved", AccessRequestStatus.APPROVED),
+    ],
+)
+def test_list_incoming_access_requests(
+    client: TestClient,
+    list_incoming: AsyncMock,
+    query: str,
+    status: AccessRequestStatus,
+) -> None:
+    response = client.get(f"/api/policy/access-requests/incoming{query}")
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json() == {"access_requests": []}
+    assert list_incoming.call_args.args[0] == "sub_123"
+    assert list_incoming.call_args.args[1].status is status
+
+
+def test_list_incoming_access_requests_rejects_unknown_status(
+    client: TestClient, list_incoming: AsyncMock
+) -> None:
+    response = client.get("/api/policy/access-requests/incoming?status=bogus")
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    list_incoming.assert_not_called()
