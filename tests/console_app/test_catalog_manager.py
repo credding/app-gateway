@@ -46,7 +46,7 @@ def _grant(
 @pytest.fixture
 def sess(db_session: Session) -> Session:
     """RESOURCE_OWNER's `files` app holds res_files, granted to both ME's and
-    OTHER's apps, and openly to every app."""
+    OTHER's apps, and openly to every app for two access types."""
     resource_owner, me, other = (
         model.User(user_id=user_id, claims="{}", **TIMES)
         for user_id in (RESOURCE_OWNER, ME, OTHER)
@@ -82,7 +82,8 @@ def sess(db_session: Session) -> Session:
                 redirect_uris="[]",
                 **TIMES,
             ),
-            _grant("grant_open", resource, AccessType.PUBLIC, None),
+            _grant("grant_open_public", resource, AccessType.PUBLIC, None),
+            _grant("grant_open_auth", resource, AccessType.AUTHENTICATED, None),
             _grant("grant_mine", resource, AccessType.AUTHENTICATED, mine),
             _grant("grant_other", resource, AccessType.DELEGATED, others),
         ]
@@ -92,8 +93,8 @@ def sess(db_session: Session) -> Session:
     return db_session
 
 
-def _catalog(sess: Session, user_id: str) -> dict[str, CatalogApp]:
-    return {app.slug: app for app in unwrap(list_catalog)(sess, user_id)}
+def _catalog(sess: Session) -> dict[str, CatalogApp]:
+    return {app.slug: app for app in unwrap(list_catalog)(sess)}
 
 
 def _grant_ids(app: CatalogApp) -> list[str]:
@@ -101,7 +102,7 @@ def _grant_ids(app: CatalogApp) -> list[str]:
 
 
 def test_list_catalog_clients_expose_minimal_fields(sess: Session) -> None:
-    clients = _catalog(sess, OTHER)["mine"].clients
+    clients = _catalog(sess)["mine"].clients
 
     assert [client.model_dump() for client in clients] == [
         {"client_id": "client_cli", "name": "Cli", "start_url": None},
@@ -113,49 +114,32 @@ def test_list_catalog_clients_expose_minimal_fields(sess: Session) -> None:
     ]
 
 
-def test_list_catalog_shows_grants_to_my_apps_and_open_grants(sess: Session) -> None:
-    files = _catalog(sess, ME)["files"]
+def test_list_catalog_shows_only_open_grants(sess: Session) -> None:
+    grants = _catalog(sess)["files"].resources[0].access_grants
 
-    assert _grant_ids(files) == ["grant_mine", "grant_open"]
-    mine = files.resources[0].access_grants[0]
-    assert mine.access_type is AccessType.AUTHENTICATED
-    assert mine.any_app is False
-    assert mine.app is not None
-    assert mine.app.app_id == "app_mine"
-    open_grant = files.resources[0].access_grants[1]
-    assert open_grant.any_app is True
-    assert open_grant.app is None
-
-
-def test_list_catalog_hides_grants_to_other_apps(sess: Session) -> None:
-    assert _grant_ids(_catalog(sess, OTHER)["files"]) == [
-        "grant_other",
-        "grant_open",
+    assert [grant.model_dump() for grant in grants] == [
+        {
+            "grant_id": "grant_open_auth",
+            "access_type": AccessType.AUTHENTICATED,
+            "any_app": True,
+        },
+        {
+            "grant_id": "grant_open_public",
+            "access_type": AccessType.PUBLIC,
+            "any_app": True,
+        },
     ]
 
 
-def test_list_catalog_resource_owner_sees_only_open_grants(sess: Session) -> None:
-    # Grants are scoped to the viewer's grantee apps, not to resource ownership.
-    assert _grant_ids(_catalog(sess, RESOURCE_OWNER)["files"]) == ["grant_open"]
+def test_get_catalog_app_shows_only_open_grants(sess: Session) -> None:
+    files = unwrap(get_catalog_app)(sess, "files")
 
-
-def test_list_catalog_is_owner(sess: Session) -> None:
-    catalog = _catalog(sess, ME)
-
-    assert catalog["mine"].is_owner is True
-    assert catalog["files"].is_owner is False
-
-
-def test_get_catalog_app_scopes_grants(sess: Session) -> None:
-    files = unwrap(get_catalog_app)(sess, ME, "files")
-
-    assert _grant_ids(files) == ["grant_mine", "grant_open"]
-    assert files.is_owner is False
+    assert _grant_ids(files) == ["grant_open_auth", "grant_open_public"]
 
 
 def test_get_catalog_app_not_found(sess: Session) -> None:
     with pytest.raises(HTTPException) as error:
-        unwrap(get_catalog_app)(sess, ME, "missing")
+        unwrap(get_catalog_app)(sess, "missing")
     assert error.value.status_code == HTTPStatus.NOT_FOUND
 
 
@@ -207,10 +191,10 @@ def _add_apps(sess: Session, count: int) -> None:
 def test_list_catalog_query_count_is_constant(sess: Session) -> None:
     _add_apps(sess, 5)
     with _count_queries(sess) as small:
-        unwrap(list_catalog)(sess, ME)
+        unwrap(list_catalog)(sess)
 
     _add_apps(sess, 50)
     with _count_queries(sess) as large:
-        unwrap(list_catalog)(sess, ME)
+        unwrap(list_catalog)(sess)
 
     assert len(large) == len(small)
