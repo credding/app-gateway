@@ -232,6 +232,7 @@ class Client(Base):
     client_id: Mapped[str] = mapped_column(TEXT, unique=True)
     client_secret_hash: Mapped[bytes | None] = mapped_column(BLOB)
     redirect_uris: Mapped[str] = mapped_column(TEXT)
+    start_url: Mapped[str | None] = mapped_column(TEXT)
     created_at: Mapped[int] = mapped_column(INTEGER)
     updated_at: Mapped[int] = mapped_column(INTEGER)
 

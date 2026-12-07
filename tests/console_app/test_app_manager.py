@@ -1,11 +1,24 @@
+from inspect import unwrap
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+
 from app_gateway.common.clock import to_datetime
 from app_gateway.console_app.app_manager import (
+    create_client,
     idp_redirect_uri,
     idp_view,
     resource_view,
+    update_client,
+)
+from app_gateway.console_app.app_schema import (
+    ClientCreate,
+    ClientSecretView,
+    ClientUpdate,
 )
 from app_gateway.db import policy_model as model
-from app_gateway.policy import AccessType, ApprovalPolicy
+from app_gateway.policy import AccessType, ApprovalPolicy, ClientType
 
 TIME = 1_800_000_000
 
@@ -92,3 +105,95 @@ def test_idp_view_includes_redirect_uri() -> None:
     assert view.idp_id == "idp_123"
     assert view.name == "GitHub"
     assert view.redirect_uri == "https://id.example.com/oauth/broker/github/callback"
+
+
+OWNER = "sub_owner"
+TIMES = {"created_at": TIME, "updated_at": TIME}
+
+
+@pytest.fixture
+def sess(db_session: Session) -> Session:
+    """OWNER owns app_123."""
+    db_session.add(
+        model.AppOwner(
+            app=model.App(app_id="app_123", slug="files", name="Files", **TIMES),
+            user=model.User(user_id=OWNER, claims="{}", **TIMES),
+            **TIMES,
+        )
+    )
+    db_session.flush()
+    return db_session
+
+
+def _create_client(sess: Session, **body: str | None) -> ClientSecretView:
+    view = unwrap(create_client)(
+        sess,
+        OWNER,
+        "app_123",
+        ClientCreate.model_validate(
+            {"client_type": ClientType.PUBLIC, "name": "Web", "redirect_uris": []}
+            | body
+        ),
+    )
+    sess.flush()
+    return view
+
+
+def _update_client(sess: Session, client_id: str, **body: str | None) -> str | None:
+    view = unwrap(update_client)(
+        sess, OWNER, "app_123", client_id, ClientUpdate.model_validate(body)
+    )
+    sess.flush()
+    return view.start_url
+
+
+def test_create_client_without_start_url(sess: Session) -> None:
+    view = _create_client(sess)
+
+    assert view.start_url is None
+
+
+def test_create_client_with_start_url(sess: Session) -> None:
+    view = _create_client(sess, start_url="https://files.example.com/home")
+
+    assert view.start_url == "https://files.example.com/home"
+    client = sess.get_one(model.Client, 1)
+    assert client.start_url == "https://files.example.com/home"
+
+
+@pytest.mark.parametrize(
+    "start_url",
+    ["javascript:alert(1)", "ftp://files.example.com", "files.example.com", ""],
+)
+def test_client_start_url_must_be_http(start_url: str) -> None:
+    with pytest.raises(ValidationError):
+        ClientCreate(
+            client_type=ClientType.PUBLIC,
+            name="Web",
+            redirect_uris=[],
+            start_url=start_url,
+        )
+
+
+def test_update_client_sets_start_url(sess: Session) -> None:
+    client_id = _create_client(sess).client_id
+
+    result = _update_client(sess, client_id, start_url="https://files.example.com/")
+
+    assert result == "https://files.example.com/"
+
+
+def test_update_client_omitted_start_url_is_unchanged(sess: Session) -> None:
+    client_id = _create_client(sess, start_url="https://files.example.com/").client_id
+
+    result = _update_client(sess, client_id, name="Renamed")
+
+    assert result == "https://files.example.com/"
+
+
+def test_update_client_null_start_url_clears(sess: Session) -> None:
+    client_id = _create_client(sess, start_url="https://files.example.com/").client_id
+
+    result = _update_client(sess, client_id, start_url=None)
+
+    assert result is None

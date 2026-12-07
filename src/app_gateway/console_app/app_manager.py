@@ -22,6 +22,7 @@ from app_gateway.console_app.app_schema import (
     ResourcePolicyView,
     ResourceUpdate,
     ResourceView,
+    StartUrl,
     UserView,
 )
 from app_gateway.console_app.slugs import generate_slug
@@ -125,6 +126,7 @@ def _client_view(client: model.Client) -> ClientView:
         name=client.name,
         client_id=client.client_id,
         redirect_uris=json.loads(client.redirect_uris),
+        start_url=client.start_url,
         created_at=to_datetime(client.created_at),
         updated_at=to_datetime(client.updated_at),
     )
@@ -133,15 +135,11 @@ def _client_view(client: model.Client) -> ClientView:
 def _client_secret_view(
     client: model.Client, client_secret: str | None
 ) -> ClientSecretView:
-    return ClientSecretView(
-        client_type=ClientType(client.client_type),
-        name=client.name,
-        client_id=client.client_id,
-        client_secret=client_secret,
-        redirect_uris=json.loads(client.redirect_uris),
-        created_at=to_datetime(client.created_at),
-        updated_at=to_datetime(client.updated_at),
-    )
+    return ClientSecretView(**dict(_client_view(client)), client_secret=client_secret)
+
+
+def _start_url(url: StartUrl | None) -> str | None:
+    return str(url) if url is not None else None
 
 
 def resource_policy_view(
@@ -468,6 +466,7 @@ def create_client(
         client_id=client_id,
         client_secret_hash=client_secret_hash,
         redirect_uris=json.dumps(body.redirect_uris),
+        start_url=_start_url(body.start_url),
         created_at=timestamp,
         updated_at=timestamp,
     )
@@ -486,6 +485,8 @@ def update_client(
         client.name = body.name
     if body.redirect_uris is not None:
         client.redirect_uris = json.dumps(body.redirect_uris)
+    if "start_url" in body.model_fields_set:
+        client.start_url = _start_url(body.start_url)
     client.updated_at = to_timestamp(now())
 
     return _client_view(client)

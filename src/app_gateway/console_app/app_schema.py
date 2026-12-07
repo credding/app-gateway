@@ -1,13 +1,14 @@
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl, UrlConstraints
 
 from app_gateway.policy import AccessType, ApprovalPolicy, ClientType
 
 type Slug = Annotated[str, Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=64)]
 type Name = Annotated[str, Field(min_length=1, max_length=200)]
 type NonEmpty = Annotated[str, Field(min_length=1)]
+type StartUrl = Annotated[HttpUrl, UrlConstraints(max_length=2048)]
 
 
 class IdpView(BaseModel):
@@ -77,6 +78,7 @@ class ClientView(BaseModel):
     name: str
     client_id: str
     redirect_uris: list[str]
+    start_url: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -89,11 +91,22 @@ class ClientCreate(BaseModel):
     client_type: ClientType
     name: Name
     redirect_uris: list[str]
+    start_url: StartUrl | None = None
 
 
 class ClientUpdate(BaseModel):
     name: Name | None = None
     redirect_uris: list[str] | None = None
+    start_url: StartUrl | None = None
+
+
+class ResourcePolicyView(BaseModel):
+    policy_id: str
+    resource_id: str
+    access_type: AccessType
+    approval: ApprovalPolicy
+    created_at: datetime
+    updated_at: datetime
 
 
 class ResourceView(BaseModel):
@@ -113,12 +126,3 @@ class ResourceCreate(BaseModel):
 class ResourceUpdate(BaseModel):
     name: Name | None = None
     uri: NonEmpty | None = None
-
-
-class ResourcePolicyView(BaseModel):
-    policy_id: str
-    resource_id: str
-    access_type: AccessType
-    approval: ApprovalPolicy
-    created_at: datetime
-    updated_at: datetime
